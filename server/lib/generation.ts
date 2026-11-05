@@ -68,6 +68,7 @@ export interface ReferenceForGeneration {
 export const DEFAULT_GENERATION_REFERENCE_LIMIT = 6;
 const STYLE_ANALYSIS_REFERENCE_LIMIT = 8;
 const STYLE_ANALYSIS_MODEL =
+  // guard:allow-env-credential — Reviewed public model identifier, not a credential or user-owned provider data.
   process.env.ASSETS_STYLE_ANALYSIS_MODEL || "gemini-2.5-flash";
 
 export interface GenerateProviderInput {
@@ -108,6 +109,7 @@ const MANAGED_PROVIDER_INFLIGHT_MAX_POLLS =
 const MANAGED_PROVIDER_INFLIGHT_POLL_MS =
   process.env.NODE_ENV === "test" ? 0 : 6000;
 const IMAGE_GENERATION_REQUEST_TIMEOUT_MS =
+  // guard:allow-env-credential — Reviewed deployment-wide numeric request timeout; contains no secret.
   Number(process.env.ASSETS_IMAGE_GENERATION_TIMEOUT_MS) || 300_000;
 
 function logGeneration(
@@ -187,6 +189,7 @@ export function isImageGenerationSetupError(err: unknown): boolean {
 }
 
 export function isBuilderImageGenerationEnabled(): boolean {
+  // guard:allow-env-credential — Reviewed non-secret deployment feature flag; provider credentials are resolved separately by scope.
   return process.env.BUILDER_IMAGE_GENERATION_ENABLED !== "false";
 }
 
@@ -325,6 +328,7 @@ export async function generateWithBuilderImageApi(
   });
   if (
     input.mode === "edit" ||
+    // guard:allow-env-credential — Reviewed boolean debug flag for sanitized payload logging, never a provider credential.
     process.env.ASSETS_IMAGE_GENERATION_DEBUG_PAYLOAD
   ) {
     logGeneration("builder.request_payload", {

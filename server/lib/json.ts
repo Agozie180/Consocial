@@ -30,8 +30,6 @@ export function absoluteUrl(path: string): string {
   const scopedPath = withAppBasePath(path);
   const base =
     process.env.APP_URL ||
-    process.env.URL ||
-    process.env.DEPLOY_URL ||
     process.env.BETTER_AUTH_URL ||
     "";
   if (!base) return scopedPath;

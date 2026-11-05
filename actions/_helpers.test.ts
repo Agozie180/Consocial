@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   assetUrls,
@@ -8,33 +8,16 @@ import {
   serializeGenerationSessionItems,
 } from "./_helpers.js";
 
-const ORIGINAL_ENV = {
-  APP_BASE_PATH: process.env.APP_BASE_PATH,
-  VITE_APP_BASE_PATH: process.env.VITE_APP_BASE_PATH,
-  APP_URL: process.env.APP_URL,
-  URL: process.env.URL,
-  DEPLOY_URL: process.env.DEPLOY_URL,
-  BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
-};
-
-function restoreEnv() {
-  for (const [key, value] of Object.entries(ORIGINAL_ENV)) {
-    if (value === undefined) {
-      delete process.env[key];
-    } else {
-      process.env[key] = value;
-    }
-  }
-}
+function restoreEnv() { vi.unstubAllEnvs(); }
 
 describe("assetUrls", () => {
   beforeEach(() => {
     restoreEnv();
-    process.env.APP_BASE_PATH = "/assets";
-    delete process.env.APP_URL;
-    delete process.env.URL;
-    delete process.env.DEPLOY_URL;
-    delete process.env.BETTER_AUTH_URL;
+    vi.stubEnv("APP_BASE_PATH", "/assets");
+    vi.stubEnv("APP_URL", undefined);
+    vi.stubEnv("URL", undefined);
+    vi.stubEnv("DEPLOY_URL", undefined);
+    vi.stubEnv("BETTER_AUTH_URL", undefined);
   });
 
   afterEach(() => {
@@ -101,12 +84,12 @@ describe("imageArtifactLinks", () => {
 describe("serializeAssetSummary", () => {
   beforeEach(() => {
     restoreEnv();
-    delete process.env.APP_BASE_PATH;
-    delete process.env.VITE_APP_BASE_PATH;
-    delete process.env.APP_URL;
-    delete process.env.URL;
-    delete process.env.DEPLOY_URL;
-    delete process.env.BETTER_AUTH_URL;
+    vi.stubEnv("APP_BASE_PATH", undefined);
+    vi.stubEnv("VITE_APP_BASE_PATH", undefined);
+    vi.stubEnv("APP_URL", undefined);
+    vi.stubEnv("URL", undefined);
+    vi.stubEnv("DEPLOY_URL", undefined);
+    vi.stubEnv("BETTER_AUTH_URL", undefined);
   });
 
   afterEach(() => {
