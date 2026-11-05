@@ -1,0 +1,58 @@
+import { beforeAll, afterAll, beforeEach, describe, it, expect, vi } from "vitest";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { eq } from "drizzle-orm";
+import * as tables from "../db/consocial-schema.js";
+import { exampleData } from "../../shared/consocial-examples.js";
+
+const state = vi.hoisted(() => ({ db: null as any, email: "creator@example.test" }));
+vi.mock("../db/index.js", () => ({ getDb: () => state.db, schema: tables }));
+vi.mock("@agent-native/core/sharing", () => ({ assertAccess: async (_type: string, id: string) => {
+  const [row] = await state.db.select().from(tables.campaigns).where(eq(tables.campaigns.id, id));
+  if (!row || row.ownerEmail !== state.email) throw new Error("Access denied");
+} }));
+import { requireCampaign, saveCampaignRevision, campaignResult } from "./consocial.js";
+import updateCampaign from "../../actions/update-campaign.js";
+import approveCampaign from "../../actions/approve-campaign.js";
+
+let client: PGlite;
+beforeAll(async () => {
+  client = new PGlite(); state.db = drizzle(client, { schema: tables });
+  await client.exec(`CREATE TABLE consocial_campaigns (id text primary key, title text not null, mode text not null, intake text not null, data jsonb not null, version integer not null default 1, approved_version integer, created_at text not null, updated_at text not null, owner_email text not null, org_id text, visibility text not null default 'private');
+    CREATE TABLE consocial_revisions (campaign_id text not null, version integer not null, data jsonb not null, title text not null, note text not null, created_at text not null, primary key(campaign_id,version));
+    CREATE TABLE consocial_sources (id text primary key, campaign_id text not null, url text, title text not null, text text not null, status text not null, retrieved_at text not null, note text not null, links jsonb not null);`);
+}, 30000);
+afterAll(async () => { await client.close(); });
+beforeEach(async () => {
+  state.email = "creator@example.test";
+  await client.exec("TRUNCATE consocial_campaigns, consocial_revisions, consocial_sources");
+  const data = exampleData("brand"), now = new Date().toISOString();
+  await state.db.insert(tables.campaigns).values({ id: "test-campaign", title: "Brand draft", mode: "brand", intake: "Test brief", data, ownerEmail: state.email, version: 1, createdAt: now, updatedAt: now });
+  await state.db.insert(tables.campaignRevisions).values({ campaignId: "test-campaign", version: 1, data, title: "Brand draft", note: "Created", createdAt: now });
+});
+describe("Transactional campaign revisions", () => {
+  it("commits exactly one concurrent edit and preserves the original snapshot", async () => {
+    const original = exampleData("brand"), first = structuredClone(original), second = structuredClone(original);
+    first.caption = "First edit #MondayClub"; second.caption = "Second edit #MondayClub";
+    const results = await Promise.allSettled([saveCampaignRevision("test-campaign", 1, first, "Brand draft", "A"), saveCampaignRevision("test-campaign", 1, second, "Brand draft", "B")]);
+    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter(r => r.status === "rejected")).toHaveLength(1);
+    const saved = await campaignResult("test-campaign"); expect(saved.campaign.version).toBe(2); expect(saved.revisions).toHaveLength(2);
+    const [v1] = await state.db.select().from(tables.campaignRevisions).where(eq(tables.campaignRevisions.version, 1)); expect(v1.data.caption).toBe(original.caption);
+  });
+  it("keeps approval bound to the reviewed version after a later edit", async () => {
+    await approveCampaign.run({ id: "test-campaign", expectedVersion: 1 }, {} as any);
+    const result = await updateCampaign.run({ id: "test-campaign", expectedVersion: 1, patch: { caption: "A newer caption #MondayClub" }, note: "Changed copy" }, {} as any);
+    expect(result.campaign.version).toBe(2); expect(result.campaign.approvedVersion).toBe(1);
+  });
+  it("rejects stale agent edits without losing a manual caption", async () => {
+    await updateCampaign.run({ id: "test-campaign", expectedVersion: 1, patch: { caption: "Human edit #MondayClub" }, note: "Manual caption" }, {} as any);
+    await expect(updateCampaign.run({ id: "test-campaign", expectedVersion: 1, patch: { caption: "Late agent edit" }, note: "Stale" }, {} as any)).rejects.toThrow(/latest|changed/i);
+    expect((await requireCampaign("test-campaign")).data.caption).toBe("Human edit #MondayClub");
+  });
+  it("rejects a different creator before exposing campaign data", async () => {
+    state.email = "other@example.test";
+    await expect(requireCampaign("test-campaign")).rejects.toThrow("Access denied");
+    await expect(updateCampaign.run({ id: "test-campaign", expectedVersion: 1, patch: { caption: "cross-account overwrite" }, note: "No" }, {} as any)).rejects.toThrow("Access denied");
+  });
+});

@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+
+import { extractUrls, readableHtml } from "../server/lib/source-reader.js";
+import { exampleData } from "./consocial-examples.js";
+import {
+  assertUnlocked,
+  campaignDataSchema,
+  checkCampaign,
+  wrapText,
+} from "./consocial.js";
+
+describe("Consocial brief and composition safeguards", () => {
+  it("keeps required caption strings exact, including long contract addresses", () => {
+    const data = exampleData("joob");
+    const contract = "TigR9RwyxBGZGihZcsUmGTW81pZsyVsK7gbz2QWnxCY";
+    data.brief.requiredStrings = [
+      contract,
+      "MEME WITH APEPE. TRADE WITH BingX.",
+    ];
+    data.caption = `${contract.toLowerCase()} MEME WITH APEPE. TRADE WITH BingX.`;
+    const checks = checkCampaign(data, "contest");
+    expect(checks.find((c) => c.id === `string-${contract}`)?.kind).toBe(
+      "block",
+    );
+    expect(
+      checks.find((c) => c.id === "string-MEME WITH APEPE. TRADE WITH BingX.")
+        ?.kind,
+    ).toBe("pass");
+  });
+  it("distinguishes past contests, unknown AI policy, and incomplete submission", () => {
+    const checks = checkCampaign(
+      exampleData("joob"),
+      "contest",
+      new Date("2026-11-06T10:00:00Z"),
+    );
+    expect(checks.find((c) => c.id === "deadline")?.kind).toBe("warning");
+    expect(checks.find((c) => c.id === "ai")?.detail).toContain(
+      "do not establish",
+    );
+    expect(
+      checks
+        .filter((c) => c.group === "delivery")
+        .every((c) => c.kind === "warning"),
+    ).toBe(true);
+  });
+  it("refuses a video-only entry path and overflowing text", () => {
+    const data = exampleData("joob");
+    data.brief.format = "video-only";
+    data.composition.layers[1].y = 94;
+    data.composition.layers[1].text = "A long line of text repeated ".repeat(
+      12,
+    );
+    expect(
+      checkCampaign(data, "contest")
+        .filter((c) => c.kind === "block")
+        .map((c) => c.id),
+    ).toEqual(expect.arrayContaining(["format", "overflow-payoff"]));
+  });
+  it("blocks removal or edits of locked layers even when the same patch unlocks", () => {
+    const before = exampleData("joob").composition;
+    before.layers[0].locked = true;
+    const changed = structuredClone(before);
+    changed.layers[0].text = "replaced";
+    changed.layers[0].locked = false;
+    expect(() => assertUnlocked(before, changed)).toThrow("locked");
+    const removed = structuredClone(before);
+    removed.layers.shift();
+    expect(() => assertUnlocked(before, removed)).toThrow("locked");
+    const unlocked = structuredClone(before);
+    unlocked.layers[0].locked = false;
+    expect(() => assertUnlocked(before, unlocked)).not.toThrow();
+  });
+  it("allows a photo change while preserving all caption text and the locked logo", () => {
+    const before = exampleData("joob").composition;
+    before.logoAssetId = "approved-logo";
+    before.logoLocked = true;
+    before.layers[0].locked = true;
+    const after = structuredClone(before);
+    after.background = null;
+    expect(() => assertUnlocked(before, after)).not.toThrow();
+    expect(after.layers).toEqual(before.layers);
+    after.logoAssetId = null;
+    expect(() => assertUnlocked(before, after)).toThrow("Logo is locked");
+  });
+  it("locks both comparison photos and their shade until a separate unlock", () => {
+    const before = exampleData("joob").composition;
+    before.backgroundLocked = true;
+    const after = structuredClone(before);
+    after.secondPhoto = before.background;
+    expect(() => assertUnlocked(before, after)).toThrow("Background is locked");
+    after.secondPhoto = null;
+    after.overlay = 0.7;
+    expect(() => assertUnlocked(before, after)).toThrow("Background is locked");
+  });
+  it("rejects non-Pexels backgrounds and invalid coordinates", () => {
+    const data = exampleData("joob");
+    data.composition.background!.src = "https://localhost/private.png";
+    expect(campaignDataSchema.safeParse(data).success).toBe(false);
+    data.composition.layers[0].x = -20;
+    expect(campaignDataSchema.safeParse(data).success).toBe(false);
+  });
+  it("extracts accidentally joined URLs without borrowing another campaign's rules", () => {
+    expect(
+      extractUrls("https://x.com/a/status/123https://x.com/b/status/456"),
+    ).toEqual(["https://x.com/a/status/123", "https://x.com/b/status/456"]);
+  });
+  it("strips executable HTML and retains source wording as plain text", () => {
+    expect(
+      readableHtml(
+        "<script>steal()</script><p>Required &amp; exact</p><style>secret</style>",
+      ),
+    ).toBe("Required & exact");
+  });
+  it("wraps the same text deterministically for preview and export", () => {
+    const lines = wrapText("The assignment has changed again", 360, 50);
+    expect(lines.join(" ")).toBe("The assignment has changed again");
+    expect(lines.length).toBeGreaterThan(1);
+  });
+});
