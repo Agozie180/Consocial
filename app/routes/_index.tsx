@@ -1,1 +1,2 @@
-export { signInLandingLoader as loader } from "@agent-native/core/client/sign-in-landing";
+import { redirect } from "react-router";
+export function loader() { return redirect("/projects"); }
