@@ -1,4 +1,28 @@
-# Assets — Agent Guide
+# Consocial — Agent Guide
+
+Consocial researches contest and brand briefs and creates editable memes. Read
+`.agents/skills/consocial-studio/SKILL.md` for the main workflow. Use Pexels for
+stock photos. Keep the canvas, captions, evidence, selected layer and version
+shared with the user. The original Assets template below provides brand kits,
+uploads and optional generation support; Consocial campaign actions take priority.
+
+| Primary actions | Purpose |
+| --- | --- |
+| `create-campaign`, `list-campaigns`, `get-campaign` | Private campaigns, full evidence and current revision |
+| `import-campaign-source` | Bounded source reads or explicitly user-supplied evidence |
+| `search-stock-photos` | Real Pexels stock photography and attribution |
+| `update-campaign` | Save brief, concepts, layers, copy and delivery with expectedVersion |
+| `restore-campaign`, `approve-campaign` | User-requested restore or exact-revision approval |
+| `export-campaign` | Version-specific PNG and caption/checklist download links |
+| `create-example-campaign` | Explicitly labelled, pre-authored samples |
+| `navigate`, `view-screen` | Campaign selection and studio context |
+
+Studio navigation is `{ view: "studio", campaignId }`; selection contains layerId,
+revision and unsavedEdits. Read current campaign state before editing, preserve
+manual edits and locks, and verify the persisted result afterward. Never claim
+fresh research, approval, a contest entry, or successful publishing from a draft.
+
+# Inherited Assets capabilities
 
 Assets is an agent-native asset library/generator; UI and agent share actions.
 

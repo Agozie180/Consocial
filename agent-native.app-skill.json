@@ -1,14 +1,10 @@
 {
   "schemaVersion": 1,
-  "id": "assets",
-  "displayName": "Assets",
-  "description": "Create, search, select, and export brand image and video assets from the Assets app.",
-  "hosted": {
-    "url": "https://assets.agent-native.com",
-    "mcpUrl": "https://assets.agent-native.com/mcp"
-  },
+  "id": "consocial",
+  "displayName": "Consocial",
+  "description": "Research briefs and create editable memes with shared agent actions.",
   "mcp": {
-    "serverName": "agent-native-assets"
+    "serverName": "consocial"
   },
   "local": {
     "template": "assets",
@@ -29,7 +25,10 @@
       "id": "asset-picker",
       "action": "open-asset-picker",
       "path": "/picker",
-      "mediaTypes": ["image", "video"],
+      "mediaTypes": [
+        "image",
+        "video"
+      ],
       "defaultMediaType": "image"
     }
   ],
@@ -50,6 +49,11 @@
     {
       "path": ".agents/skills/a2a-assets",
       "visibility": "internal"
+    },
+    {
+      "path": ".agents/skills/consocial-studio",
+      "visibility": "both",
+      "exportAs": "consocial"
     }
   ],
   "hostAdapters": [
