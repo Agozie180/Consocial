@@ -5,6 +5,7 @@ import { and, desc, eq } from "drizzle-orm";
 import {
   campaignSchema,
   checkCampaign,
+  sourceSchema,
   type CampaignData,
 } from "../../shared/consocial.js";
 import { getDb, schema } from "../db/index.js";
@@ -19,6 +20,7 @@ export const studioErrors = defineActionErrors(
   "provider_unavailable",
   "setup_required",
   "export_not_ready",
+  "invalid_attachment",
 );
 export async function requireCampaign(
   id: string,
@@ -56,7 +58,7 @@ export async function campaignResult(id: string) {
   ]);
   return {
     campaign,
-    sources,
+    sources: sources.map((source) => sourceSchema.parse(source)),
     revisions,
     checks: checkCampaign(campaign.data, campaign.mode),
   };

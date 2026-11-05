@@ -14,13 +14,15 @@ vi.mock("@agent-native/core/sharing", () => ({ assertAccess: async (_type: strin
 import { requireCampaign, saveCampaignRevision, campaignResult } from "./consocial.js";
 import updateCampaign from "../../actions/update-campaign.js";
 import approveCampaign from "../../actions/approve-campaign.js";
+import importSource from "../../actions/import-campaign-source.js";
+import { openCampaignAttachment } from "./read-campaign-attachment.js";
 
 let client: PGlite;
 beforeAll(async () => {
   client = new PGlite(); state.db = drizzle(client, { schema: tables });
   await client.exec(`CREATE TABLE consocial_campaigns (id text primary key, title text not null, mode text not null, intake text not null, data jsonb not null, version integer not null default 1, approved_version integer, created_at text not null, updated_at text not null, owner_email text not null, org_id text, visibility text not null default 'private');
     CREATE TABLE consocial_revisions (campaign_id text not null, version integer not null, data jsonb not null, title text not null, note text not null, created_at text not null, primary key(campaign_id,version));
-    CREATE TABLE consocial_sources (id text primary key, campaign_id text not null, url text, title text not null, text text not null, status text not null, retrieved_at text not null, note text not null, links jsonb not null);`);
+    CREATE TABLE consocial_sources (id text primary key, campaign_id text not null, url text, title text not null, text text not null, status text not null, retrieved_at text not null, note text not null, links jsonb not null, attachment jsonb, attachment_ref text, attachment_owner text, attachment_org text);`);
 }, 30000);
 afterAll(async () => { await client.close(); });
 beforeEach(async () => {
@@ -31,6 +33,22 @@ beforeEach(async () => {
   await state.db.insert(tables.campaignRevisions).values({ campaignId: "test-campaign", version: 1, data, title: "Brand draft", note: "Created", createdAt: now });
 });
 describe("Transactional campaign revisions", () => {
+  it("keeps the source limit under concurrent imports", async () => {
+    const outcomes = await Promise.allSettled(Array.from({ length: 14 }, (_, index) => importSource.run({ id: "test-campaign", text: `Source ${index}` }, {} as any)));
+    expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(12);
+    expect((await campaignResult("test-campaign")).sources).toHaveLength(12);
+  });
+  it("never exposes private file handles or uploader scope in campaign results", async () => {
+    await state.db.insert(tables.campaignSources).values({ id: "private-source", campaignId: "test-campaign", title: "Uploaded brief", text: "Source text", status: "user-supplied", note: "Uploaded", retrievedAt: new Date().toISOString(), links: [], attachment: { filename: "brief.txt", mimeType: "text/plain", size: 12 }, attachmentRef: "opaque-private-reference", attachmentOwner: state.email });
+    const source = (await campaignResult("test-campaign")).sources[0];
+    expect(source.attachment?.filename).toBe("brief.txt");
+    expect(source).not.toHaveProperty("attachmentRef");
+    expect(source).not.toHaveProperty("attachmentOwner");
+  });
+  it("checks campaign access before resolving a private file", async () => {
+    state.email = "other@example.test";
+    await expect(openCampaignAttachment("test-campaign", "private-source")).rejects.toThrow("Access denied");
+  });
   it("commits exactly one concurrent edit and preserves the original snapshot", async () => {
     const original = exampleData("brand"), first = structuredClone(original), second = structuredClone(original);
     first.caption = "First edit #MondayClub"; second.caption = "Second edit #MondayClub";

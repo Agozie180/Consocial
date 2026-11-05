@@ -28,6 +28,7 @@ import { useParams, Link, useBlocker } from "react-router";
 import { toast } from "sonner";
 import type { z } from "zod";
 
+import { CampaignIntake } from "@/components/consocial/CampaignIntake";
 import { StockPicker } from "@/components/consocial/StockPicker";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,7 +41,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { campaignSourceFileUrl } from "@/lib/campaign-upload";
 
+import type { PendingCampaignFile } from "../../shared/campaign-intake";
 import {
   canvasSize,
   emptyCampaignData,
@@ -97,6 +100,10 @@ function Studio({ result }: { result: Result }) {
       version: number;
       approved: boolean;
     } | null>(null);
+  const [sourceFiles, setSourceFiles] = useState<PendingCampaignFile[]>([]);
+  const [sourceFilesBusy, setSourceFilesBusy] = useState(false);
+  const [sourceSaving, setSourceSaving] = useState(false);
+  const [sourceInputKey, setSourceInputKey] = useState(0);
   const [sourceText, setSourceText] = useState(""),
     [activeTab, setActiveTab] = useState("design"),
     [dispatching, setDispatching] = useState(false);
@@ -267,19 +274,38 @@ function Studio({ result }: { result: Result }) {
     }
   }
   async function addSource() {
-    if (!sourceText.trim()) return;
+    if (
+      (!sourceText.trim() && !sourceFiles.length) ||
+      sourceFilesBusy ||
+      sourceSaving
+    )
+      return;
+    setSourceSaving(true);
     try {
       const text = sourceText.trim();
-      await importSource.mutateAsync({
-        id: campaign.id,
-        ...(/^https:\/\/\S+$/.test(text)
-          ? { url: text }
-          : { text, title: "Additional pasted evidence" }),
-      });
+      if (text)
+        await importSource.mutateAsync({
+          id: campaign.id,
+          ...(/^https:\/\/\S+$/.test(text)
+            ? { url: text }
+            : { text, title: "Additional pasted evidence" }),
+        });
       setSourceText("");
-      toast.success("Source saved");
+      const remaining = [...sourceFiles];
+      while (remaining.length) {
+        await importSource.mutateAsync({
+          id: campaign.id,
+          attachmentRef: remaining[0]!.ref,
+        });
+        remaining.shift();
+        setSourceFiles([...remaining]);
+      }
+      setSourceInputKey((key) => key + 1);
+      toast.success("Sources saved");
     } catch (e) {
       toast.error((e as Error).message);
+    } finally {
+      setSourceSaving(false);
     }
   }
   const setBrief = (patch: Partial<Brief>) =>
@@ -1024,6 +1050,25 @@ function Studio({ result }: { result: Result }) {
                       {new Date(source.retrievedAt).toLocaleDateString()}
                     </small>
                     <p>{source.note}</p>
+                    {source.attachment?.mimeType.startsWith("image/") && (
+                      <img
+                        className="source-image-preview"
+                        src={`${campaignSourceFileUrl(campaign.id, source.id)}?preview=1`}
+                        alt={`Uploaded source: ${source.attachment.filename}`}
+                        loading="lazy"
+                      />
+                    )}
+                    {source.attachment && (
+                      <a
+                        className="source-file-link"
+                        href={campaignSourceFileUrl(campaign.id, source.id)}
+                        download
+                      >
+                        Download {source.attachment.filename} ·{" "}
+                        {Math.max(1, Math.round(source.attachment.size / 1024))}{" "}
+                        KB
+                      </a>
+                    )}
                     <pre>{source.text}</pre>
                     {source.links.map((url) => (
                       <a key={url} href={url} target="_blank" rel="noreferrer">
@@ -1033,20 +1078,40 @@ function Studio({ result }: { result: Result }) {
                     ))}
                   </details>
                 ))}
-                <label className="form-field">
-                  Add a source
-                  <Textarea
+                <div className="form-field">
+                  <h3>Add a source</h3>
+                  <CampaignIntake
+                    key={sourceInputKey}
                     value={sourceText}
-                    onChange={(e) => setSourceText(e.target.value)}
-                    placeholder="Paste a source URL or the announcement text"
+                    onChange={setSourceText}
+                    onFilesChange={setSourceFiles}
+                    onBusyChange={setSourceFilesBusy}
+                    label="Additional campaign source"
+                    disabled={sourceSaving}
+                    placeholder="Paste an X post link, announcement, or extra requirements…"
                   />
-                </label>
+                </div>
                 <Button
                   variant="outline"
-                  disabled={importSource.isPending || !sourceText.trim()}
+                  disabled={
+                    sourceSaving ||
+                    sourceFilesBusy ||
+                    (!sourceText.trim() && !sourceFiles.length)
+                  }
                   onClick={() => void addSource()}
                 >
-                  {importSource.isPending ? "Reading source…" : "Add source"}
+                  {sourceSaving ? "Saving sources…" : "Add source"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={dirty || sourceSaving || busy}
+                  onClick={() =>
+                    void ask(
+                      "Read all newly added campaign sources, inspect screenshot attachments with read-campaign-attachment, and update the sourced brief. Preserve my composition and all manual text.",
+                    )
+                  }
+                >
+                  Update brief from sources
                 </Button>
               </div>
             </TabsContent>

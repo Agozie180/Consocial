@@ -17,10 +17,11 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 
+import { CampaignIntake } from "@/components/consocial/CampaignIntake";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 
+import type { PendingCampaignFile } from "../../shared/campaign-intake";
 import { researchExamples, samplePhoto } from "../../shared/consocial-examples";
 
 export function meta() {
@@ -32,12 +33,14 @@ export default function Projects() {
     [title, setTitle] = useState(""),
     [intake, setIntake] = useState("");
   const [starting, setStarting] = useState(false);
+  const [files, setFiles] = useState<PendingCampaignFile[]>([]);
+  const [filesBusy, setFilesBusy] = useState(false);
   const { data: campaigns, error } = useActionQuery("list-campaigns", {});
   const create = useActionMutation("create-campaign"),
     example = useActionMutation("create-example-campaign");
   async function start(withAgent: boolean) {
-    if (!intake.trim()) {
-      toast.error("Add a link, pasted announcement, or creative brief.");
+    if (!intake.trim() && !files.length) {
+      toast.error("Add a link, pasted announcement, creative brief, or file.");
       return;
     }
     setStarting(true);
@@ -48,13 +51,14 @@ export default function Projects() {
           (mode === "contest" ? "Untitled contest" : "Untitled brand campaign"),
         mode,
         intake,
+        attachments: files.map((file) => file.ref),
       });
       navigate(`/studio/${result.campaign.id}`);
       if (withAgent)
         await sendToAgentChat({
           message:
             "Research this brief, develop three distinct concepts, and finish one editable meme using a suitable Pexels stock photo. Save the work to this campaign and open the studio. Do not approve or publish it.",
-          context: `Consocial campaign ID: ${result.campaign.id}. Read get-campaign first; the user's brief is saved there. Follow the consocial-studio skill.`,
+          context: `Consocial campaign ID: ${result.campaign.id}. Read get-campaign first; the user's brief and uploaded sources are saved there. Use read-campaign-attachment for screenshots. Follow the consocial-studio skill.`,
           submit: true,
           openSidebar: true,
         });
@@ -123,11 +127,12 @@ export default function Projects() {
             onChange={(e) => setTitle(e.target.value)}
             maxLength={160}
           />
-          <Textarea
-            aria-label="Creative brief"
+          <CampaignIntake
             value={intake}
-            onChange={(e) => setIntake(e.target.value)}
-            maxLength={15000}
+            onChange={setIntake}
+            onFilesChange={setFiles}
+            onBusyChange={setFilesBusy}
+            disabled={starting}
             placeholder={
               mode === "contest"
                 ? "Paste a contest link, the announcement, or tell us what you're making…"
@@ -138,7 +143,10 @@ export default function Projects() {
             <span>
               <IconPhoto size={15} /> Stock photos by Pexels
             </span>
-            <Button disabled={starting} onClick={() => void start(true)}>
+            <Button
+              disabled={starting || filesBusy}
+              onClick={() => void start(true)}
+            >
               {starting ? "Opening your studio…" : "Create with agent"}
               <IconArrowRight size={17} />
             </Button>
@@ -146,7 +154,7 @@ export default function Projects() {
           <Button
             variant="ghost"
             size="sm"
-            disabled={starting}
+            disabled={starting || filesBusy}
             onClick={() => void start(false)}
             className="manual-start"
           >

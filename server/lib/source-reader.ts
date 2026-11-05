@@ -52,12 +52,12 @@ export async function readSource(url: string) {
   if (parsed.protocol !== "https:" || parsed.username || parsed.password)
     throw new Error("Use a public HTTPS URL without credentials.");
   if (
-    ["x.com", "www.x.com", "twitter.com", "www.twitter.com"].includes(
+    ["x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "mobile.x.com"].includes(
       parsed.hostname,
     )
   )
     throw new Error(
-      "X post text is not available through this reader. Paste the announcement and any organizer replies, then add the public project/rules links.",
+      "This X link is saved, but the post cannot be read here. Paste the announcement and organizer replies, or upload screenshots. Include any public project or rules links.",
     );
   const response = await ssrfSafeFetch(url, {
     signal: AbortSignal.timeout(15000),

@@ -10,6 +10,7 @@ uploads and optional generation support; Consocial campaign actions take priorit
 | --- | --- |
 | `create-campaign`, `list-campaigns`, `get-campaign` | Private campaigns, full evidence and current revision |
 | `import-campaign-source` | Bounded source reads or explicitly user-supplied evidence |
+| `read-campaign-attachment` | Open a saved screenshot for vision or read document text, with campaign access checks |
 | `search-stock-photos` | Real Pexels stock photography and attribution |
 | `update-campaign` | Save brief, concepts, layers, copy and delivery with expectedVersion |
 | `restore-campaign`, `approve-campaign` | User-requested restore or exact-revision approval |

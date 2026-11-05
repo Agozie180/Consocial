@@ -20,6 +20,7 @@ const INITIAL_TOOL_NAMES = [
   "list-campaigns",
   "update-campaign",
   "import-campaign-source",
+  "read-campaign-attachment",
   "search-stock-photos",
   "export-campaign",
   "view-screen",

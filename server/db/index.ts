@@ -1,10 +1,17 @@
 import { createGetDb } from "@agent-native/core/db";
+import { registerIdentityColumns } from "@agent-native/core/org";
 import { registerShareableResource } from "@agent-native/core/sharing";
 
 import * as schema from "./schema.js";
 
 export const getDb = createGetDb(schema);
 export { schema };
+
+registerIdentityColumns([{
+  table: "consocial_sources", column: "attachment_owner",
+  emailChange: "retain", offboard: "retain",
+  reason: "Historical uploader scope sealed into an immutable AttachmentRef. Campaign sharing, not this field, grants access.",
+}]);
 
 registerShareableResource({
   type: "campaign", resourceTable: schema.campaigns, sharesTable: schema.campaignShares,

@@ -451,6 +451,14 @@ export const runAssetsMigrations = runMigrations(
       );
       CREATE INDEX IF NOT EXISTS consocial_sources_campaign_idx ON consocial_sources(campaign_id);`,
     },
+    {
+      version: 43,
+      name: "consocial-private-source-attachments",
+      sql: `ALTER TABLE consocial_sources ADD COLUMN IF NOT EXISTS attachment JSONB;
+        ALTER TABLE consocial_sources ADD COLUMN IF NOT EXISTS attachment_ref TEXT;
+        ALTER TABLE consocial_sources ADD COLUMN IF NOT EXISTS attachment_owner TEXT;
+        ALTER TABLE consocial_sources ADD COLUMN IF NOT EXISTS attachment_org TEXT`,
+    },
   ],
   { table: "images_migrations" },
 );

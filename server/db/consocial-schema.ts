@@ -63,6 +63,10 @@ export const campaignSources = pgTable(
     retrievedAt: text("retrieved_at").notNull(),
     note: text("note").notNull(),
     links: jsonb("links").$type<string[]>().notNull(),
+    attachment: jsonb("attachment").$type<Source["attachment"]>(),
+    attachmentRef: text("attachment_ref"),
+    attachmentOwner: text("attachment_owner"),
+    attachmentOrg: text("attachment_org"),
   },
   (t) => [index("consocial_sources_campaign_idx").on(t.campaignId)],
 );

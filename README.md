@@ -24,7 +24,10 @@ commit keys or QA browser sessions.
 
 ## What is implemented
 
-- Contest and brand intake, pasted announcements, and public HTTPS source reads.
+- Contest and brand intake from pasted posts, public HTTPS links, files, drag-and-drop,
+  and clipboard screenshots. A file alone can start a campaign.
+- Private source originals, document text extraction, and screenshots the agent can
+  inspect with vision. Add more evidence from the studio's Sources tab.
 - Editable briefs with source references, exact wording, explicit unknowns,
   deadlines, and AI-policy status.
 - Three concept slots and reaction, comparison, and poster layouts.
@@ -49,19 +52,24 @@ The existing Agent-Native chat receives the campaign ID and selected layer.
 Pexels selection, composition, and revisions. UI controls and chat use the same
 typed actions, permissions, and database; there is no separate mock AI pipeline.
 
-**Current validation boundary:** the configured AI provider returned HTTP 401
-with `Insufficient balance` on November 5, 2026. A complete live agent creation
+**Current validation boundary:** the new OpenAI-compatible connection accepts its
+key for model discovery and lists `gpt-6-astra`. Generation still returns HTTP 401
+with `Insufficient balance` on November 5, 2026. The adapter is installed and the
+Consocial app default is configured. A complete live agent creation
 and revision run still needs a funded provider connection. Pexels search and
 manual studio operations have been exercised against the running app.
 
 ## Verification
 
-November 5, 2026: **441 tests across 79 files passed**, typechecking passed,
+November 5, 2026: **452 tests across 81 files passed**, typechecking passed,
 and the production bundle built successfully. Framework doctor reported no
 blocking findings and three inherited access-review warnings. Headless checks
 passed for both sample modes, real Pexels search, saved edits, locks, approval,
 restore, download buttons, unsaved navigation, mobile layout, and rejection of
 unsigned campaign/export requests.
+The upload checks cover document parsing, signature and expansion limits, private
+attachment scope, concurrent source budgets, file-only creation, clipboard paste,
+source persistence, original downloads, and mobile layout.
 
 ```sh
 pnpm typecheck
@@ -75,6 +83,7 @@ Headless browser checks, with the development server running:
 ```sh
 node scripts/inspect-browser.mjs
 node scripts/qa-consocial.mjs
+node scripts/qa-campaign-intake.mjs
 node scripts/check-engine.mjs
 ```
 
@@ -86,9 +95,13 @@ database tests exercise competing writes and immutable history.
 
 ## Limits and deployment
 
-- X/Twitter link retrieval is not configured. Paste the announcement and relevant
-  replies; inaccessible URLs are recorded honestly. Screenshot OCR is not yet
-  implemented.
+- X/Twitter link retrieval is not configured. Links remain attached to the evidence;
+  paste the announcement/replies or upload screenshots. The agent's vision tool
+  opens screenshots when a funded, vision-capable model is connected.
+- Uploads support PNG, JPG, WebP, PDF, DOCX, TXT and Markdown, up to 8 MB per
+  file and six files per intake. A campaign has a twelve-source limit. Document
+  text previews are limited to 18,000 characters. For scanned PDFs, upload screenshots
+  of the relevant pages or paste their text. Originals remain downloadable.
 - This studio exports static images. Pexels stock photos do not substitute for
   an exact mascot or an approved character reference.
 - Exports retrieve the selected Pexels image again; photo availability and the
@@ -101,7 +114,12 @@ database tests exercise competing writes and immutable history.
 
 The production bundle compiles, but deployment requires a persistent PostgreSQL
 `DATABASE_URL`, a strong `BETTER_AUTH_SECRET`, appropriate app URL/auth settings,
-and production media storage for uploaded brand assets. Development PGlite and
+and production media storage for uploaded brand assets. Campaign attachments use
+the core AttachmentRef/private-blob contract; configure a durable private provider
+and a stable encryption key for production. The app's development-only provider
+stores private files under ignored `data/campaign-files` and is disabled with
+`DATABASE_URL` or production mode. Keep those files with your local PGlite data.
+Development PGlite and
 local dev sign-in are not a hosted production setup. Apply release migrations
 with `pnpm migrate:production` using the production configuration.
 

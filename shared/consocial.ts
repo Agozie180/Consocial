@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { attachmentInfoSchema } from "./campaign-intake.js";
 
 const short = z.string().max(600);
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
@@ -131,6 +132,7 @@ export const sourceSchema = z.object({
   retrievedAt: z.string(),
   note: z.string(),
   links: z.array(z.string()),
+  attachment: attachmentInfoSchema.nullable().optional(),
 });
 export type Source = z.infer<typeof sourceSchema>;
 export const checkSchema = z.object({

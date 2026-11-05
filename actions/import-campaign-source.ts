@@ -1,9 +1,11 @@
 import { defineAction } from "@agent-native/core/action";
+import { ATTACHMENT_REF_MAX_CHARS } from "@agent-native/core/private-blob";
 import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 
 import { getDb, schema } from "../server/db/index.js";
+import { sourceFromAttachment } from "../server/lib/campaign-attachments.js";
 import { requireCampaign, studioErrors } from "../server/lib/consocial.js";
 import { readSource, extractUrls } from "../server/lib/source-reader.js";
 import { sourceSchema, type Source } from "../shared/consocial.js";
@@ -28,21 +30,20 @@ export default defineAction({
         .max(200)
         .optional()
         .describe("Optional title for pasted evidence"),
+      attachmentRef: z
+        .string()
+        .max(ATTACHMENT_REF_MAX_CHARS)
+        .optional()
+        .describe("Complete AttachmentRef from an uploaded campaign file"),
     })
-    .refine((v) => v.url || v.text, "Provide a URL or pasted text"),
+    .refine(
+      (v) => v.url || v.text || v.attachmentRef,
+      "Provide a URL, pasted text, or file",
+    ),
   outputSchema: sourceSchema,
   errors: studioErrors,
-  run: async ({ id, url, text, title }) => {
+  run: async ({ id, url, text, title, attachmentRef }) => {
     await requireCampaign(id, "editor");
-    const existing = await getDb()
-      .select({ id: schema.campaignSources.id })
-      .from(schema.campaignSources)
-      .where(eq(schema.campaignSources.campaignId, id));
-    if (existing.length >= 12)
-      studioErrors.noWrite(
-        "This campaign has reached its 12-source budget.",
-        "source_limit",
-      );
     const source: Source = {
       id: nanoid(),
       campaignId: id,
@@ -54,7 +55,16 @@ export default defineAction({
       note: "User-supplied text; review against the original if available.",
       links: extractUrls(text ?? ""),
     };
-    if (!text && url) {
+    let attachmentFields = {};
+    if (attachmentRef) {
+      const uploaded = await sourceFromAttachment(attachmentRef);
+      attachmentFields = uploaded;
+      Object.assign(source, uploaded, { title: title || uploaded.title });
+      if (text) {
+        source.text = `${text}\n\n${uploaded.text}`.slice(0, 18000);
+        source.links = extractUrls(source.text);
+      }
+    } else if (!text && url) {
       try {
         Object.assign(source, await readSource(url), {
           status: "read",
@@ -71,7 +81,29 @@ export default defineAction({
         });
       }
     }
-    await getDb().insert(schema.campaignSources).values(source);
-    return source;
+    return getDb().transaction(async (tx) => {
+      await tx
+        .select({ id: schema.campaigns.id })
+        .from(schema.campaigns)
+        .where(eq(schema.campaigns.id, id))
+        .for("update");
+      const existing = await tx
+        .select()
+        .from(schema.campaignSources)
+        .where(eq(schema.campaignSources.campaignId, id));
+      const duplicate =
+        attachmentRef &&
+        existing.find((entry) => entry.attachmentRef === attachmentRef);
+      if (duplicate) return sourceSchema.parse(duplicate);
+      if (existing.length >= 12)
+        studioErrors.noWrite(
+          "This campaign has reached its 12-source budget.",
+          "source_limit",
+        );
+      await tx
+        .insert(schema.campaignSources)
+        .values({ ...attachmentFields, ...source });
+      return sourceSchema.parse(source);
+    });
   },
 });
