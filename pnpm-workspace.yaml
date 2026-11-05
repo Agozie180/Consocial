@@ -1,4 +1,7 @@
 
+packages:
+  - "."
+
 allowBuilds:
   tesseract.js: true
   node-pty: true
