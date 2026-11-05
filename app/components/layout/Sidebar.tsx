@@ -40,6 +40,7 @@ import {
 import { ASSETS_CHAT_STORAGE_KEY } from "@/lib/chat";
 
 const baseNavItems = [
+  { icon: IconLayoutGrid, labelKey: "navigation.campaigns", href: "/projects" },
   { icon: IconPhotoPlus, labelKey: "navigation.create", href: "/home" },
   { icon: IconLayoutGrid, labelKey: "navigation.library", href: "/library" },
   { icon: IconTemplate, labelKey: "navigation.templates", href: "/templates" },
@@ -280,9 +281,9 @@ export function Sidebar() {
     <AppSidebar
       collapsed={collapsed}
       onCollapsedChange={setCollapsed}
-      brandName={t("navigation.brand")}
-      appId="assets"
-      brandHref="/home"
+      brandName="Consocial"
+      appId="consocial"
+      brandHref="/projects"
       feedback={feedbackButton}
       orgSwitcher={orgSwitcher}
       footerExtras={
@@ -294,7 +295,9 @@ export function Sidebar() {
     >
       {navItems.map((item) => {
         const isActive =
-          item.href === "/home"
+          item.href === "/projects"
+            ? location.pathname === "/projects" || location.pathname.startsWith("/studio/")
+            : item.href === "/home"
             ? isCreateRoute
             : item.href === "/library"
               ? location.pathname === "/library" ||

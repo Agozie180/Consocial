@@ -35,6 +35,7 @@ import changelog from "../CHANGELOG.md?raw";
 import { i18nCatalog } from "./i18n";
 
 import stylesheet from "./global.css?url";
+import studioStyles from "./consocial.css?url";
 
 configureTracking({
   getDefaultProps: (_name, properties) => ({
@@ -46,6 +47,7 @@ configureTracking({
 
 export const links: LinksFunction = () => [
   { rel: "stylesheet", href: stylesheet },
+  { rel: "stylesheet", href: studioStyles },
 ];
 
 const THEME_INIT_SCRIPT = getThemeInitScript();
@@ -75,7 +77,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           name="apple-mobile-web-app-status-bar-style"
           content="black-translucent"
         />
-        <meta name="apple-mobile-web-app-title" content="Assets" />
+        <meta name="apple-mobile-web-app-title" content="Consocial" />
         <link rel="icon" type="image/svg+xml" href={appPath("/favicon.svg")} />
         <link rel="apple-touch-icon" href={appPath("/icon-180.svg")} />
         <Meta />

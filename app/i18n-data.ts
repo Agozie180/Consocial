@@ -603,8 +603,9 @@ const enUS = {
     toggleTheme: "Toggle theme",
   },
   navigation: {
-    brand: "Assets",
-    create: "Create",
+    brand: "Consocial",
+    campaigns: "Campaigns",
+    create: "Agent chat",
     library: "Library",
     templates: "Templates",
     brandKits: "Brand Kits",

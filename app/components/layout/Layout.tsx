@@ -85,6 +85,8 @@ export function Layout({ children }: LayoutProps) {
 
   const isPicker = location.pathname === "/library";
   const hideHeader =
+    location.pathname === "/projects" ||
+    location.pathname.startsWith("/studio/") ||
     location.pathname === "/library" ||
     location.pathname.startsWith("/library/") ||
     location.pathname === "/extensions" ||
@@ -178,12 +180,12 @@ export function Layout({ children }: LayoutProps) {
         browserTabId={getBrowserTabId()}
         openOnChatRunning={chatHomeHandoffActive}
         onFullscreenRequest={openCreateChatFullscreen}
-        emptyStateText={t("chat.emptyState")}
+        emptyStateText="Let's make it land."
         agentPageHref="/settings/agent"
         suggestions={[
-          t("chat.suggestionBlogHeroes"),
-          t("chat.suggestionProductVideo"),
-          t("chat.suggestionReferenceStyle"),
+          "Research this campaign and create three concepts",
+          "Make the selected punchline shorter",
+          "Find another Pexels photo; keep my text edits",
         ]}
         threadFooterSlot={({ threadId }) => (
           <GenerationResults threadId={threadId} />
