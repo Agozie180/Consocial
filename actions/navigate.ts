@@ -8,6 +8,8 @@ export default defineAction({
   schema: z.object({
     view: z
       .enum([
+        "studio",
+        "campaigns",
         "create",
         "picker",
         "libraries",
@@ -25,6 +27,7 @@ export default defineAction({
       ])
       .optional(),
     libraryId: z.string().optional(),
+    campaignId: z.string().optional().describe("Consocial campaign to open in the studio"),
     assetId: z.string().optional(),
     sessionId: z.string().optional(),
     runId: z.string().optional(),

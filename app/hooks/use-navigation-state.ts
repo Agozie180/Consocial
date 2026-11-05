@@ -25,6 +25,9 @@ function isPickerRequest(params: URLSearchParams) {
 
 function navigationFromPath(pathname: string, search = "") {
   const params = new URLSearchParams(search);
+  if (pathname === "/projects") return { view: "campaigns" };
+  const studio = pathname.match(/^\/studio\/([^/]+)/);
+  if (studio) return { view: "studio", campaignId: decodeURIComponent(studio[1]) };
   const chat = pathname.match(/^\/chat\/([^/]+)/);
   if (chat) {
     return {
@@ -119,6 +122,8 @@ function navigationFromPath(pathname: string, search = "") {
 
 function pathFromCommand(command: any): string | null {
   if (!command) return null;
+  if (command.view === "studio" && command.campaignId) return `/studio/${encodeURIComponent(command.campaignId)}`;
+  if (command.view === "campaigns") return "/projects";
   if (typeof command.path === "string") return command.path;
   if (command.view === "library" && command.libraryId) {
     if (command.activeTab === "settings") {

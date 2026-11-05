@@ -6,6 +6,7 @@ import {
 import { z } from "zod";
 
 import getAsset from "./get-asset.js";
+import getCampaign from "./get-campaign.js";
 import getGenerationRun from "./get-generation-run.js";
 import getGenerationSession from "./get-generation-session.js";
 import getLibrary from "./get-library.js";
@@ -38,6 +39,13 @@ export default defineAction({
       variants: variants ?? legacyVariants,
     };
     const nav = navigation as any;
+    if (nav?.campaignId) {
+      const { campaign, checks, sources } = await getCampaign.run({ id: nav.campaignId }, ctx);
+      screen.campaign = { id: campaign.id, title: campaign.title, version: campaign.version,
+        approvedVersion: campaign.approvedVersion, brief: campaign.data.brief, composition: campaign.data.composition,
+        checks, sources: sources.map(({ id, title, status }) => ({ id, title, status })) };
+      screen.selection = await readAppStateForCurrentTab("selection");
+    }
     const errors: Record<string, string> = {};
     const readPart = async <T>(
       key: string,
