@@ -1,3 +1,4 @@
+export * from "./consocial-schema.js";
 import {
   table,
   text,

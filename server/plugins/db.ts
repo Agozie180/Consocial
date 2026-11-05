@@ -424,6 +424,33 @@ export const runAssetsMigrations = runMigrations(
           WHERE CASE WHEN metadata IS JSON THEN CASE WHEN jsonb_typeof(metadata::jsonb -> 'contentHash') = 'string' THEN NULLIF(metadata::jsonb ->> 'contentHash', '') END END IS NOT NULL
       `,
     },
+    {
+      version: 42,
+      name: "consocial-campaigns-sources-and-immutable-revisions",
+      sql: `CREATE TABLE IF NOT EXISTS consocial_campaigns (
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, mode TEXT NOT NULL, intake TEXT NOT NULL,
+        data JSONB NOT NULL, version INTEGER NOT NULL DEFAULT 1, approved_version INTEGER,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        owner_email TEXT NOT NULL, org_id TEXT, visibility TEXT NOT NULL DEFAULT 'private'
+      );
+      CREATE INDEX IF NOT EXISTS consocial_campaigns_owner_updated_idx ON consocial_campaigns(owner_email, updated_at);
+      CREATE TABLE IF NOT EXISTS consocial_campaign_shares (
+        id TEXT PRIMARY KEY, resource_id TEXT NOT NULL, principal_type TEXT NOT NULL,
+        principal_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'viewer', created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP), notified_at TEXT
+      );
+      CREATE TABLE IF NOT EXISTS consocial_revisions (
+        campaign_id TEXT NOT NULL REFERENCES consocial_campaigns(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL, data JSONB NOT NULL, title TEXT NOT NULL, note TEXT NOT NULL,
+        created_at TEXT NOT NULL, PRIMARY KEY(campaign_id, version)
+      );
+      CREATE TABLE IF NOT EXISTS consocial_sources (
+        id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES consocial_campaigns(id) ON DELETE CASCADE,
+        url TEXT, title TEXT NOT NULL, text TEXT NOT NULL, status TEXT NOT NULL,
+        retrieved_at TEXT NOT NULL, note TEXT NOT NULL, links JSONB NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS consocial_sources_campaign_idx ON consocial_sources(campaign_id);`,
+    },
   ],
   { table: "images_migrations" },
 );

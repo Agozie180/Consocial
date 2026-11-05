@@ -6,6 +6,12 @@ import * as schema from "./schema.js";
 export const getDb = createGetDb(schema);
 export { schema };
 
+registerShareableResource({
+  type: "campaign", resourceTable: schema.campaigns, sharesTable: schema.campaignShares,
+  displayName: "Campaign", titleColumn: "title", getResourcePath: row => `/studio/${row.id}`,
+  agentRead: { actions: ["get-campaign"] }, getDb,
+});
+
 for (const type of ["asset-library", "image-library"] as const) {
   registerShareableResource({
     type,
