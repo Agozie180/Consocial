@@ -15,6 +15,13 @@ import "../register-secrets.js";
 const ASSETS_BACKGROUND_RUN_SOFT_TIMEOUT_MS = 13 * 60_000;
 
 const INITIAL_TOOL_NAMES = [
+  "create-campaign",
+  "get-campaign",
+  "list-campaigns",
+  "update-campaign",
+  "import-campaign-source",
+  "search-stock-photos",
+  "export-campaign",
   "view-screen",
   "list-libraries",
   "match-library",
@@ -38,9 +45,9 @@ export default createAgentChatPlugin({
   appId: "consocial",
   mcp: {
     appApprovalPage: true,
-    title: "Agent-Native Assets",
+    title: "Consocial creative studio",
     description:
-      "Create, search, select, and export brand image and video assets from Assets.",
+      "Research campaigns, develop meme concepts, edit shared compositions, and prepare reviewed exports.",
     websiteUrl: "/",
     icons: [
       {
