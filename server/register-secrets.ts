@@ -5,6 +5,12 @@ import {
 } from "@agent-native/core/secrets";
 
 // The framework registers the one Gemini key (Google Gemini API key), so
+registerRequiredSecret({
+  key: "PEXELS_API_KEY", label: "Pexels API key", scope: "user", kind: "api-key", required: false,
+  description: "Search Pexels for stock photos to use in editable Consocial memes.", docsUrl: "https://www.pexels.com/api/",
+});
+
+// The framework registers the one Gemini key (Google Gemini API key), so
 // Assets records what it uses the key for instead of registering a
 // second copy under another name or scope.
 registerSecretUsage(GEMINI_API_KEY, [
