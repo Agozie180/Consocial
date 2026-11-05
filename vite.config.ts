@@ -8,6 +8,17 @@ const agentNativePlugins = agentNative as unknown as (
 ) => any[];
 
 export default defineConfig({
+  server: { host: "127.0.0.1" },
+  // Nitro's SSR service has its own Vite environment. Bundle this package there
+  // so Vite resolves the extensionless imports in its published ESM client.
+  environments: {
+    ssr: {
+      resolve: { noExternal: [/^@agent-native\/creative-context(?:\/|$)/] },
+    },
+    nitro: {
+      resolve: { noExternal: [/^@agent-native\/creative-context(?:\/|$)/] },
+    },
+  },
   plugins: [
     ...reactRouterPlugins(),
     ...agentNativePlugins({
