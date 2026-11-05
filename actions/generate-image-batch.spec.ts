@@ -91,7 +91,6 @@ vi.mock("./variant-slots.js", () => ({
   upsertVariantSlot: upsertVariantSlotMock,
 }));
 
-import { detectArtifactReceipts } from "../../../packages/core/src/artifacts/detect.js";
 import { ASSETS_VARIATION_GRID_RENDERER } from "../shared/action-ui.js";
 import { imageArtifactLinks, serializeAssetSummary } from "./_helpers.js";
 import action from "./generate-image-batch.js";
@@ -436,7 +435,7 @@ describe("generate-image-batch", () => {
     }
   });
 
-  it("preserves picker fields and core image receipts", async () => {
+  it("preserves picker fields and image artifact metadata", async () => {
     generateImageRunMock
       .mockResolvedValueOnce(generatedImageResult(1))
       .mockResolvedValueOnce({
@@ -466,13 +465,11 @@ describe("generate-image-batch", () => {
         error: "Candidate was dismissed before it completed.",
       },
     ]);
-    expect(detectArtifactReceipts(result, "generate-image-batch")).toEqual([
-      expect.objectContaining({
-        kind: "image",
-        id: "asset-1",
-        url: "/asset/asset-1",
-        runId: "run-1",
-      }),
-    ]);
+    // Verify the app's output contract; receipt detection belongs to Core.
+    expect(result.images[0]).toMatchObject({
+      id: "asset-1",
+      url: "/asset/asset-1",
+      runId: "run-1",
+    });
   });
 });

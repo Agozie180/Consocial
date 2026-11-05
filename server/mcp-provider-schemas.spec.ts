@@ -14,7 +14,11 @@ describe("Assets MCP catalogs", () => {
   let template: TemplateMcpConformance;
 
   beforeAll(async () => {
-    template = await loadTemplateMcpConformance(projectRoot);
+    // Keep generated extensionless TS imports in Vitest's module loader.
+    template = await loadTemplateMcpConformance(
+      projectRoot,
+      (file) => import(file),
+    );
   }, 180_000);
 
   it.each(templateMcpCatalogModes(projectRoot))(

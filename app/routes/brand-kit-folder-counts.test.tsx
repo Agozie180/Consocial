@@ -6,6 +6,11 @@ import { afterEach, expect, it, vi } from "vitest";
 vi.mock("@agent-native/core/client/i18n", () => ({
   useT: () => (key: string) => key,
 }));
+// This unit exercises folder counts, not the optional Creative Context panel.
+vi.mock("@agent-native/creative-context/client", () => ({
+  useCreativeContextLab: () => false,
+  CreativeContextShareSheet: () => null,
+}));
 
 import { AssetFolderChips } from "./brand-kits.$id";
 
