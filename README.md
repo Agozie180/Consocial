@@ -52,12 +52,13 @@ The existing Agent-Native chat receives the campaign ID and selected layer.
 Pexels selection, composition, and revisions. UI controls and chat use the same
 typed actions, permissions, and database; there is no separate mock AI pipeline.
 
-**Current validation boundary:** the new OpenAI-compatible connection accepts its
-key for model discovery and lists `gpt-6-astra`. Generation still returns HTTP 401
-with `Insufficient balance` on November 5, 2026. The adapter is installed and the
-Consocial app default is configured. A complete live agent creation
-and revision run still needs a funded provider connection. Pexels search and
-manual studio operations have been exercised against the running app.
+**Current validation boundary (November 6, 2026):** the app uses the configured
+OpenAI-compatible endpoint with `OPENAI_API_MODE=responses`. The real engine
+registry and SDK transport pass the focused regression checks, but the provider
+rejects the app's connection test with `unauthorized client detected`. Live agent
+creation and revision still need a provider connection that authorizes this app.
+The earlier balance error came from a different, inherited connection. Pexels
+search and manual studio operations have been exercised against the running app.
 
 ## Verification
 
@@ -122,6 +123,15 @@ stores private files under ignored `data/campaign-files` and is disabled with
 Development PGlite and
 local dev sign-in are not a hosted production setup. Apply release migrations
 with `pnpm migrate:production` using the production configuration.
+
+Vercel uses the committed `vercel.json`, Node 24, and pnpm 9 with the frozen
+lockfile. Configure provider credentials in the deployment environment; set
+`OPENAI_API_MODE=responses` only when the compatible endpoint uses that protocol.
+For Vercel Hobby, set `AGENT_NATIVE_VERCEL_CRON_SCHEDULE=0 9 * * *` and a
+`CRON_SECRET`; the daily schedule limits automatic background-job recovery.
+Release migrations have been applied through app migration 43 on the configured
+production database. Database, auth, model access, and durable upload storage are
+separate deployment requirements.
 
 ## Foundation and attribution
 

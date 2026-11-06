@@ -10,9 +10,12 @@ import actionsRegistry from "../../.generated/actions-registry.js";
 import { accessibleTemplateFilter } from "../../actions/_template-access.js";
 import { getDb, schema } from "../db/index.js";
 import { prepareTemplateChatContext } from "../lib/template-chat-context.js";
+import { configureConsocialEngine } from "../lib/agent-engine-options.js";
 import "../register-secrets.js";
 
 const ASSETS_BACKGROUND_RUN_SOFT_TIMEOUT_MS = 13 * 60_000;
+// guard:allow-env-credential — Deployment transport selector only; the engine resolver scopes all credentials and endpoints.
+configureConsocialEngine(process.env.OPENAI_API_MODE);
 
 const INITIAL_TOOL_NAMES = [
   "create-campaign",
