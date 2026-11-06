@@ -1,0 +1,17 @@
+.git
+.tmp
+.env
+.env.*
+node_modules
+.output
+.vercel
+.generated
+.react-router
+.agent-native
+dist
+build
+data
+**/data/**
+logs
+*.log
+learnings.md

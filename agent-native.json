@@ -7,6 +7,14 @@
     }
   },
   "doctor": {
-    "failOnBuild": false
+    "failOnBuild": false,
+    "dbToolScopingDenylist": {
+      "image_collections": "Library-owned child rows. Collection actions authorize through the parent image_libraries row; do not expose through raw agent SQL.",
+      "asset_folders": "Library-owned folder hierarchy. Folder actions authorize the parent library; do not expose through raw agent SQL.",
+      "image_generation_presets": "Legacy library-owned presets retained for migration compatibility. Use scoped template/library actions; no raw agent SQL access.",
+      "image_generation_sessions": "Library-owned sessions. Session actions verify parent library access and draft authorship; no raw agent SQL access.",
+      "image_generation_session_items": "Session child rows. Access follows the session and its parent library through actions; no raw agent SQL access.",
+      "image_assets": "Library-owned media. Asset actions resolve parent library access and draft permissions; no raw agent SQL access."
+    }
   }
 }

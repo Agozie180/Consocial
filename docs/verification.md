@@ -8,7 +8,7 @@
 | Final completion/approval regressions | **23 tests passed in 2 files**, including three added after the full-suite run | `pnpm exec vitest run shared/consocial.test.ts server/lib/consocial.integration.test.ts` |
 | TypeScript | Passed | `pnpm typecheck` |
 | Live Gemini workflow | Resumed draft completed; subsequent photo revision preserved locked manual text; PNG and copy downloads opened | `node scripts/qa-agent-workflow.mjs` |
-| Framework doctor | No findings; three inherited review warnings below | `pnpm agent-native:doctor` |
+| Framework doctor | Linux CI checks the documented parent-owned child tables; three inherited review warnings below | `pnpm agent-native:doctor` |
 | Completion/recovery browser regression | Passed: partial save, live checks, approval/export rejection, photo retry, hidden-history keyboard behavior, mobile width | `node scripts/qa-studio-readiness.mjs` |
 | Studio smoke check after approval hardening | Passed: sample creation, persisted manual edit, lock, Pexels selection, human approval, outdated approval, history restore, PNG/text downloads, mobile width; no page JS errors | `node scripts/qa-consocial.mjs` |
 | Hosted access boundary | `/` and `/projects` served sign-in; anonymous `list-campaigns` returned 401; no page JS errors | Public-route smoke check |
@@ -21,6 +21,15 @@ stay under ignored `.tmp/`; never commit the session file.
 CI installs the frozen lockfile on Node 24 and runs typecheck, tests, doctor and
 build. CI does not use real provider keys. Its first remote result is separate
 from these locally measured results.
+
+The first GitHub run passed **461 tests in 82 files** and typecheck, then caught
+six inherited library/session child tables missing from the documented raw-SQL
+denylist. Their normal actions authorize through the parent library/session.
+The manifest now records that access model rather than adding a second ownership
+model or disabling the guard. Core 0.223.0's doctor matches this schema using a
+forward-slash path, so its Windows run misses the tables and can report the
+denylist entries as stale. Linux CI is the authoritative scoping check; the
+installed framework was not patched.
 
 ## Findings and fixes
 
