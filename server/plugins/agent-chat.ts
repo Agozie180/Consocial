@@ -26,24 +26,17 @@ const INITIAL_TOOL_NAMES = [
   "read-campaign-attachment",
   "search-stock-photos",
   "export-campaign",
+  "approve-campaign",
+  "restore-campaign",
   "view-screen",
   "list-libraries",
-  "match-library",
-  "list-templates",
   "list-assets",
-  "search-assets",
   "get-asset",
-  "generate-image",
-  "generate-image-batch",
-  "edit-image",
-  "restyle-image",
-  "refine-image",
-  "save-generated-asset",
-  "export-asset",
-  "create-collection",
-  "open-asset-picker",
   "navigate",
 ];
+// Keep the campaign workflow in the first request. Optional Assets/template and
+// generation actions stay available through tool-search without preloading all
+// their schemas into every stock-photo meme turn.
 
 export default createAgentChatPlugin({
   appId: "consocial",

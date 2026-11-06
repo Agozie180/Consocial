@@ -2,7 +2,7 @@ import { defineAction } from "@agent-native/core/action";
 import { z } from "zod";
 
 import { requireCampaign, studioErrors } from "../server/lib/consocial.js";
-import { exportRevision } from "../server/lib/meme-export.js";
+import { exportRevision, assertCreativeReady } from "../server/lib/meme-export.js";
 import { checkSchema, checkCampaign } from "../shared/consocial.js";
 export default defineAction({
   description:
@@ -30,14 +30,7 @@ export default defineAction({
     const campaign = await requireCampaign(id);
     const { revision } = await exportRevision(id, version);
     const checks = checkCampaign(revision.data, campaign.mode);
-    const problems = checks.filter(
-      (check) => check.group === "creative" && check.kind === "block",
-    );
-    if (problems.length)
-      studioErrors.noWrite(
-        problems.map((check) => check.detail).join(" "),
-        "export_not_ready",
-      );
+    assertCreativeReady(revision.data, campaign.mode);
     return {
       id,
       version,

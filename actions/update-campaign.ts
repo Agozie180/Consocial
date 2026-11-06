@@ -14,7 +14,7 @@ import {
 } from "../shared/consocial.js";
 export default defineAction({
   description:
-    "Patch a campaign's brief, three concepts, composition, copy, delivery, or brand kit. Requires current expectedVersion; preserves omitted fields and locked layers. Every edit creates an immutable revision.",
+    "Patch a campaign's brief, three concepts, composition, copy, delivery, or brand kit. Requires current expectedVersion; preserves omitted fields and locked layers. Every edit creates an immutable revision. Partial saves are allowed; a finished draft must include caption and altText and pass all creative checks. Read get-campaign after saving to verify completion.",
   schema: z.object({
     id: z.string().describe("Campaign ID"),
     expectedVersion: z
@@ -44,6 +44,17 @@ export default defineAction({
   }),
   outputSchema: campaignResultSchema,
   errors: studioErrors,
+  // The agent must not work around a locked-layer rejection by unlocking in a
+  // second call. The shared UI proves a human click; chat/MCP asks for approval.
+  allowPersistentApproval: false,
+  needsApproval: async ({ id, patch }) => {
+    if (!patch.composition) return false;
+    const old = (await requireCampaign(id, "editor")).data.composition;
+    const next = patch.composition;
+    return (old.backgroundLocked && !next.backgroundLocked) ||
+      (old.logoLocked && !next.logoLocked) ||
+      old.layers.some((layer) => layer.locked && next.layers.some((n) => n.id === layer.id && !n.locked));
+  },
   run: async ({ id, expectedVersion, title, patch, note }) => {
     const old = await requireCampaign(id, "editor");
     if (old.version !== expectedVersion)

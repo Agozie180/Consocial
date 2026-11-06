@@ -67,6 +67,7 @@
 .research-examples>p { display:flex; gap:7px; font-size:10px; color:var(--cs-muted); }
 .studio-loading { min-height:60vh; display:flex; justify-content:center; align-items:center; gap:20px; flex-direction:column; color:#8d8797; font-size:14px; }
 .studio-page { min-height:100%; background:#fff; }
+.meme-load-status { position:absolute; inset:auto 12px 12px; display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; padding:10px 12px; border:1px solid var(--cs-line); border-radius:8px; background:var(--background); color:var(--foreground); font-size:12px; box-shadow:0 2px 8px #0002; }
 .studio-header { min-height:76px; border-bottom:1px solid var(--cs-line); padding:16px 25px; display:flex; align-items:center; justify-content:space-between; gap:20px; }
 .studio-title { display:flex; align-items:center; gap:14px; min-width:0; }
 .back-link { color:var(--cs-muted); padding:6px; }

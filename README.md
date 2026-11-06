@@ -1,8 +1,70 @@
-# Consocial
+# Consocial — a meme that understands the assignment
 
-A shared creative studio for contest participants and brand teams. Turn a brief
-into sourced requirements, three meme concepts, an editable composition, and a
-downloadable PNG with post copy and a delivery checklist.
+**People and the agent edit the same sourced meme. Locked text and exact-revision
+approval are enforced by the shared actions.**
+
+[![Verify Consocial](https://github.com/Agozie180/Consocial/actions/workflows/verify.yml/badge.svg)](https://github.com/Agozie180/Consocial/actions/workflows/verify.yml)
+
+| Try it | Inspect it | Record it |
+| --- | --- | --- |
+| [Live studio](https://consocial-eight.vercel.app/projects) · sign-in required | [Verification & audit](docs/verification.md) | [90-second Clips demo guide](docs/demo.md) · recording pending |
+
+Built for the [Builder Agent-Native Hackathon](https://www.builder.io/hackathon),
+with a $10,000 total ranked prize pool. [Rubric and submission preparation](docs/hackathon.md).
+No entry has been submitted and no award is claimed.
+
+Contest participants lose time untangling requirements; brand teams lose context
+when a generated image becomes a flat file. Consocial carries the brief, evidence,
+three concepts, stock-photo composition, human edits, and delivery copy through one
+shared studio. The user can edit directly or ask the agent to revise the same work.
+
+## Try the complete workflow
+
+Open the live studio and sign in, or run locally below. Choose **Monday Club** for
+a clearly labelled fictional sample that needs no model or Pexels search key.
+Edit a caption, save it, lock the layer, inspect Review, and export PNG plus copy.
+Sample photo downloads still need an internet connection.
+
+With the configured agent, start a brand campaign with this brief:
+
+> Fictional coffee brand Quiet Hours, for remote workers. Make a dry, relatable
+> meme about a meeting that could have been an email. Use real office photography,
+> include #QuietHours in post copy, and make no product-performance claims.
+
+Then edit and lock a text layer, and ask:
+
+> Change only the background photo. Preserve every text layer and all locks.
+
+## How it works
+
+```mermaid
+flowchart LR
+  Brief[Brief / URLs / attachments] --> Sources[Campaign-scoped evidence]
+  Sources --> Studio[Shared creative studio]
+  Human[Direct edits] --> Actions[Typed Agent-Native actions]
+  Agent[Agent-Native chat / Gemini] --> Actions
+  Actions <--> SQL[SQL campaigns + immutable revisions]
+  SQL <--> Studio
+  Pexels[Pexels photos + attribution] --> Studio
+  Studio --> Review[Completion checks + exact-version review]
+  Review --> Export[PNG + caption / alt text / checklist]
+```
+
+| Mechanism | Where it is enforced |
+| --- | --- |
+| A stale agent write cannot silently replace a newer human edit | `update-campaign` and a transactional `expectedVersion` comparison |
+| Locked text cannot be replaced or deleted in an edit, even if that edit also unlocks it | Shared `assertUnlocked` validation; separate unlock requests require human approval |
+| Approval belongs to the reviewed version | Explicit human decision and `approvedVersion`; a later edit makes it outdated |
+| Missing copy/photos, overflowing text or poor reaction-header contrast stop completed exports | Shared creative checks in the action and direct download route |
+| Evidence and private originals stay within campaign access | Parent campaign access checks and scoped AttachmentRefs |
+
+| Integration | Actual use |
+| --- | --- |
+| Agent-Native Core + Toolkit | Chat, typed shared actions, context, auth, sharing, SQL, revisions and workspace UI |
+| Gemini / AI SDK | The configured agent researches supplied evidence and calls campaign actions |
+| Pexels | Real stock search and photo attribution; no invented photos |
+| Neon + Vercel | Hosted PostgreSQL, authentication and deployment |
+| Private file storage | Local provider works in development; hosted storage connection is still required |
 
 ## Run locally
 
@@ -17,7 +79,7 @@ Open **http://localhost:8100/projects** and choose **Continue as local dev**.
 The development server binds to this computer only. Local data persists in
 `data/pglite`; keep that directory when restarting.
 
-Configure Pexels and a funded model provider through the framework's Settings.
+Configure Pexels and a working model provider through the framework's Settings.
 For a trusted self-hosted development installation, the same scoped credential
 resolver supports keys from an ignored `.env` file; see `.env.example`. Never
 commit keys or QA browser sessions.
@@ -65,15 +127,9 @@ Responses. Model discovery alone does not establish generation access.
 
 ## Verification
 
-November 5, 2026: **452 tests across 81 files passed**, typechecking passed,
-and the production bundle built successfully. Framework doctor reported no
-blocking findings and three inherited access-review warnings. Headless checks
-passed for both sample modes, real Pexels search, saved edits, locks, approval,
-restore, download buttons, unsaved navigation, mobile layout, and rejection of
-unsigned campaign/export requests.
-The upload checks cover document parsing, signature and expansion limits, private
-attachment scope, concurrent source budgets, file-only creation, clipboard paste,
-source persistence, original downloads, and mobile layout.
+See [dated verification results](docs/verification.md) for measured results and
+their limits. CI runs the deterministic suite without provider keys. Live browser
+checks are separate because they create QA campaigns and may use provider quota.
 
 ```sh
 pnpm typecheck
@@ -88,6 +144,8 @@ Headless browser checks, with the development server running:
 node scripts/inspect-browser.mjs
 node scripts/qa-consocial.mjs
 node scripts/qa-campaign-intake.mjs
+node scripts/qa-studio-readiness.mjs
+node scripts/qa-agent-workflow.mjs
 node scripts/check-engine.mjs
 ```
 
@@ -101,7 +159,7 @@ database tests exercise competing writes and immutable history.
 
 - X/Twitter link retrieval is not configured. Links remain attached to the evidence;
   paste the announcement/replies or upload screenshots. The agent's vision tool
-  opens screenshots when a funded, vision-capable model is connected.
+  opens screenshots when a working, vision-capable model is connected.
 - Uploads support PNG, JPG, WebP, PDF, DOCX, TXT and Markdown, up to 8 MB per
   file and six files per intake. A campaign has a twelve-source limit. Document
   text previews are limited to 18,000 characters. For scanned PDFs, upload screenshots
@@ -116,7 +174,7 @@ database tests exercise competing writes and immutable history.
 - Most of the new studio copy is English; full localization remains future work.
 - Nothing posts to social media, submits an entry, or verifies external tasks.
 
-The production bundle compiles, but deployment requires a persistent PostgreSQL
+The app is deployed on Vercel with PostgreSQL and authentication. A deployment requires a persistent PostgreSQL
 `DATABASE_URL`, a strong `BETTER_AUTH_SECRET`, appropriate app URL/auth settings,
 and production media storage for uploaded brand assets. Campaign attachments use
 the core AttachmentRef/private-blob contract; configure a durable private provider
@@ -138,11 +196,14 @@ separate deployment requirements.
 
 ## Foundation and attribution
 
-Consocial extends the Agent-Native **Assets** scaffold, Core `0.223.0`, Toolkit,
+Consocial extends the pre-existing Agent-Native **Assets** scaffold, Core `0.223.0`, Toolkit,
 and Creative Context. It reuses framework authentication, chat, shared actions,
 SQL integration, permissions, asset libraries, and related UI. The Consocial
 campaign model, research workflow, meme editor, checks, and export path are
-app-owned additions. See the existing license files for inherited code terms.
+app-owned additions built for this project. The commit history records the work;
+AI coding assistance was used. Project `AGENTS.md` and app skills remain because
+they are functional inputs to the Agent-Native workflow. See the existing license
+files for inherited code terms.
 
 Photos are supplied by [Pexels](https://www.pexels.com/), with the selected
 photographer credited in the studio and delivery package. The sample photograph

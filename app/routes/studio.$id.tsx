@@ -30,6 +30,7 @@ import type { z } from "zod";
 
 import { CampaignIntake } from "@/components/consocial/CampaignIntake";
 import { StockPicker } from "@/components/consocial/StockPicker";
+import { MemePreview } from "@/components/consocial/MemePreview";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -46,13 +47,13 @@ import { campaignSourceFileUrl } from "@/lib/campaign-upload";
 import type { PendingCampaignFile } from "../../shared/campaign-intake";
 import {
   canvasSize,
+  checkCampaign,
   emptyCampaignData,
   campaignResultSchema,
   type CampaignData,
   type TextLayer,
   type Brief,
 } from "../../shared/consocial";
-import { MemeArtwork } from "../../shared/MemeArtwork";
 
 type Result = z.infer<typeof campaignResultSchema>;
 export function meta() {
@@ -166,7 +167,8 @@ function Studio({ result }: { result: Result }) {
     layer = c.layers.find((l) => l.id === selected) ?? c.layers[0];
   const busy =
     update.isPending || approve.isPending || restore.isPending || dispatching;
-  const blockers = result.checks.filter((c) => c.kind === "block").length;
+  const checks = checkCampaign(draft, campaign.mode);
+  const blockers = checks.filter((c) => c.kind === "block").length;
   function change(patch: Partial<CampaignData>) {
     setDraft((d) => ({ ...d, ...patch }));
     setDirty(true);
@@ -339,7 +341,7 @@ function Studio({ result }: { result: Result }) {
                 ? "Approved"
                 : campaign.approvedVersion
                   ? "Approval outdated"
-                  : "Draft"}
+                  : blockers ? "Draft incomplete" : "Ready for review"}
           </span>
           <Button
             variant="ghost"
@@ -421,7 +423,7 @@ function Studio({ result }: { result: Result }) {
               className="meme-frame"
               style={{ aspectRatio: `${size.width}/${size.height}` }}
             >
-              <MemeArtwork
+              <MemePreview
                 composition={c}
                 selected={selected}
                 onSelect={setSelected}
@@ -444,7 +446,7 @@ function Studio({ result }: { result: Result }) {
                     disabled={busy}
                     onClick={() =>
                       void ask(
-                        "Read my brief, research its sources, save three different concepts, then create one finished editable draft using Pexels photos.",
+                        "Read get-campaign and the saved brief and sources. Save the sourced brief, three different concepts and one selected editable composition using Pexels photos, plus post caption and alt text. Only open attachments that exist in the returned sources. Read back the campaign and resolve creative blockers before reporting completion.",
                       )
                     }
                   >
@@ -1117,10 +1119,10 @@ function Studio({ result }: { result: Result }) {
             </TabsContent>
             <TabsContent value="checks" className="inspector-content">
               <div className="inspector-section">
-                <h2>Ready for a second look</h2>
+                <h2>{blockers ? "Finish the draft" : "Ready for a second look"}</h2>
                 {dirty && (
                   <div className="source-notice">
-                    Save your changes to refresh these checks.
+                    Previewing unsaved edits. Save to update the shared revision.
                   </div>
                 )}
                 {(["creative", "rules", "delivery"] as const).map((group) => (
@@ -1132,7 +1134,7 @@ function Studio({ result }: { result: Result }) {
                           ? "The brief"
                           : "Submission steps"}
                     </h3>
-                    {result.checks
+                    {checks
                       .filter((c) => c.group === group)
                       .map((check) => (
                         <div
@@ -1154,7 +1156,7 @@ function Studio({ result }: { result: Result }) {
                 ))}
                 <Button
                   className="full-button"
-                  disabled={busy || stale || (blockers > 0 && !dirty)}
+                  disabled={busy || stale || blockers > 0}
                   onClick={() => void approval()}
                 >
                   <IconCheck size={16} />

@@ -5,13 +5,13 @@ export default createToolkitAuthPlugin({
   marketing: {
     appName: "Consocial",
     learnMoreUrl:
-      "https://agent-native.com/apps/assets?utm_source=app&utm_medium=product&utm_content=onboarding-learn-more",
+      "https://github.com/Agozie180/Consocial",
     tagline:
       "Turn a project link or creative brief into a meme that understands the assignment.",
     features: [
-      "Build reusable asset libraries from logos, product shots, videos, and references",
-      "Generate heroes, diagrams, slide art, product visuals, and videos from a prompt",
-      "Audit prompts, references, outputs, and refinements across every run",
+      "Turn contest rules and brand briefs into sourced requirements and three meme concepts",
+      "Edit real stock photos and captions together with the agent, keeping your locked edits safe",
+      "Review an exact revision and download the image, post copy, and delivery checklist",
     ],
   },
 });

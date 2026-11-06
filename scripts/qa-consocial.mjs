@@ -15,6 +15,7 @@ const step = name => console.log("PASS", name);
 try {
   await mkdir(".tmp", { recursive: true });
   await page.goto(`${base}/projects`, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.getByRole("heading", { name: "Understands the brief. Gets the joke." }).waitFor({ timeout: 90000 });
   await page.getByRole("button", { name: /The tiny revision.*JoobEscrow/ }).click();
   await page.getByRole("heading", { name: "The tiny revision · sample", exact: true }).waitFor({ timeout: 60000 });
   const id = page.url().split("/").pop();

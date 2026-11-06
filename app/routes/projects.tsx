@@ -57,8 +57,8 @@ export default function Projects() {
       if (withAgent)
         await sendToAgentChat({
           message:
-            "Research this brief, develop three distinct concepts, and finish one editable meme using a suitable Pexels stock photo. Save the work to this campaign and open the studio. Do not approve or publish it.",
-          context: `Consocial campaign ID: ${result.campaign.id}. Read get-campaign first; the user's brief and uploaded sources are saved there. Use read-campaign-attachment for screenshots. Follow the consocial-studio skill.`,
+            "Research this brief, save three distinct concepts, and finish one editable meme using a suitable Pexels stock photo. Include post caption and alt text. Read back the saved campaign and resolve all creative blockers before reporting completion. Do not approve or publish it.",
+          context: `Consocial campaign ID: ${result.campaign.id}. Read get-campaign first; the user's brief and sources are saved there. Only call read-campaign-attachment when a saved source has an image attachment, using that source's real ID. Follow the consocial-studio skill.`,
           submit: true,
           openSidebar: true,
         });

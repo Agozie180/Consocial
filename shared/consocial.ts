@@ -30,10 +30,10 @@ export const layerSchema = z.object({
   y: z.number().min(0).max(94),
   width: z.number().min(10).max(100),
   fontSize: z.number().min(18).max(100),
-  color,
+  color: color.describe("Hex text color. Reaction layout's top 25% is white: use dark setup text there."),
   align: z.enum(["left", "center", "right"]),
   weight: z.enum(["normal", "bold"]),
-  locked: z.boolean(),
+  locked: z.boolean().describe("False for a new draft unless the user asks to lock. Preserve existing locks."),
 });
 export type TextLayer = z.infer<typeof layerSchema>;
 export const compositionSchema = z.object({
@@ -41,7 +41,7 @@ export const compositionSchema = z.object({
   aspect: z.enum(["square", "portrait", "landscape"]),
   background: photoSchema.nullable(),
   secondPhoto: photoSchema.nullable(),
-  backgroundLocked: z.boolean(),
+  backgroundLocked: z.boolean().describe("False for a new draft. Unlocking an existing photo requires user approval."),
   backgroundColor: color,
   overlay: z.number().min(0).max(0.8),
   layers: z.array(layerSchema).max(8),
@@ -299,11 +299,32 @@ export function checkCampaign(
         "Text leaves the canvas",
         `Move or resize the ${l.id} layer before export.`,
       );
+    // The reaction header is a known white surface. Photo regions require
+    // visual review; do not pretend a deterministic check can inspect them.
+    const bottom = (l.y / 100) * canvasSize(c.aspect).height + lines.length * l.fontSize * 1.18;
+    if (l.text.trim() && c.layout === "reaction" && bottom <= canvasSize(c.aspect).height * 0.25) {
+      const rgb = l.color.slice(1).match(/../g)!.map((hex) => {
+        const value = parseInt(hex, 16) / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      const luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+      if (1.05 / (luminance + 0.05) < 3)
+        add(`contrast-${l.id}`, "creative", "block", "Header text contrast", `Use a darker color for the ${l.id} layer on the white header.`);
+    }
   }
+  add(
+    "caption",
+    "creative",
+    data.caption.trim() ? "pass" : "block",
+    "Post copy",
+    data.caption.trim()
+      ? "Post copy is included in the delivery package."
+      : "Add the caption that will travel with this image.",
+  );
   add(
     "alt",
     "creative",
-    data.altText.trim() ? "pass" : "warning",
+    data.altText.trim() ? "pass" : "block",
     "Alt text",
     data.altText.trim()
       ? "Description is included in the delivery package."

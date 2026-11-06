@@ -22,6 +22,8 @@ export default defineAction({
   }),
   outputSchema: campaignResultSchema,
   errors: studioErrors,
+  needsApproval: true,
+  allowPersistentApproval: false,
   run: async ({ id, expectedVersion }) => {
     const row = await requireCampaign(id, "editor");
     const blockers = checkCampaign(row.data, row.mode).filter(

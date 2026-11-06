@@ -2,7 +2,7 @@
 import { defineEventHandler, getRouterParam, getQuery, setHeader, createError } from "h3";
 import { getSession } from "@agent-native/core/server";
 import { runWithRequestContext } from "@agent-native/core/server/request-context";
-import { exportRevision, renderMemePng } from "../../../../lib/meme-export.js";
+import { exportRevision, renderMemePng, assertCreativeReady } from "../../../../lib/meme-export.js";
 import { checkCampaign } from "../../../../../shared/consocial.js";
 
 export default defineEventHandler(async event => {
@@ -12,6 +12,7 @@ export default defineEventHandler(async event => {
     const id = getRouterParam(event, "id") ?? "", query = getQuery(event), version = Number(query.version);
     if (!Number.isInteger(version) || version < 1) throw createError({ statusCode: 400, statusMessage: "A saved revision is required." });
     const { campaign, revision } = await exportRevision(id, version);
+    assertCreativeReady(revision.data, campaign.mode);
     const filename = revision.title.replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 70) || "consocial";
     setHeader(event, "Cache-Control", "private, no-store");
     if (query.format === "txt") {

@@ -24,6 +24,8 @@ export default defineAction({
   }),
   outputSchema: campaignResultSchema,
   errors: studioErrors,
+  needsApproval: true,
+  allowPersistentApproval: false,
   run: async ({ id, expectedVersion, version }) => {
     await requireCampaign(id, "editor");
     const [row] = await getDb()

@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { checkCampaign } from "../../shared/consocial.js";
+import { checkCampaign, type CampaignData, type Campaign } from "../../shared/consocial.js";
 import { MemeArtwork } from "../../shared/MemeArtwork.js";
 import { getDb, schema } from "../db/index.js";
 import { requireCampaign, studioErrors } from "./consocial.js";
@@ -27,6 +27,18 @@ export async function exportRevision(id: string, version: number) {
       statusCode: 404,
     });
   return { campaign, revision };
+}
+// Used by both the action and binary download route. Knowing a URL must not
+// bypass the same completion checks shown in the studio.
+export function assertCreativeReady(data: CampaignData, mode: Campaign["mode"]) {
+  const problems = checkCampaign(data, mode).filter(
+    (check) => check.group === "creative" && check.kind === "block",
+  );
+  if (problems.length)
+    studioErrors.noWrite(
+      problems.map((check) => check.detail).join(" "),
+      "export_not_ready",
+    );
 }
 async function photoDataUri(url: string) {
   if (
@@ -56,17 +68,9 @@ async function photoDataUri(url: string) {
   return `data:image/jpeg;base64,${jpeg.toString("base64")}`;
 }
 export async function renderMemePng(id: string, version: number) {
-  const { revision } = await exportRevision(id, version),
+  const { campaign, revision } = await exportRevision(id, version),
     c = revision.data.composition;
-  if (
-    !c.background ||
-    !c.layers.some((l) => l.text.trim()) ||
-    (c.layout === "split" && !c.secondPhoto)
-  )
-    return studioErrors.noWrite(
-      "Select all required photos and add meme text before exporting.",
-      "export_not_ready",
-    );
+  assertCreativeReady(revision.data, campaign.mode);
   if (
     checkCampaign(revision.data, "brand").some((c) =>
       c.id.startsWith("overflow-"),
@@ -77,7 +81,7 @@ export async function renderMemePng(id: string, version: number) {
       "export_not_ready",
     );
   const [photoHref, secondHref] = await Promise.all([
-    photoDataUri(c.background.src),
+    photoDataUri(c.background!.src),
     c.secondPhoto ? photoDataUri(c.secondPhoto.src) : undefined,
   ]);
   let logoHref: string | undefined;
