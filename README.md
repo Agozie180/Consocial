@@ -52,13 +52,16 @@ The existing Agent-Native chat receives the campaign ID and selected layer.
 Pexels selection, composition, and revisions. UI controls and chat use the same
 typed actions, permissions, and database; there is no separate mock AI pipeline.
 
-**Current validation boundary (November 6, 2026):** the app uses the configured
-OpenAI-compatible endpoint with `OPENAI_API_MODE=responses`. The real engine
-registry and SDK transport pass the focused regression checks, but the provider
-rejects the app's connection test with `unauthorized client detected`. Live agent
-creation and revision still need a provider connection that authorizes this app.
-The earlier balance error came from a different, inherited connection. Pexels
-search and manual studio operations have been exercised against the running app.
+**Configured agent (November 6, 2026):** Gemini through `@ai-sdk/google`, using
+the explicit model `gemini-3.1-flash-lite`. Both a direct generation request and
+the app's scoped engine connection test passed with the supplied free-account
+key. Configure `GOOGLE_GENERATIVE_AI_API_KEY`, `AGENT_ENGINE=ai-sdk:google`, and
+`AGENT_MODEL=gemini-3.1-flash-lite`. Free-account quotas and model availability
+still apply. The model is also selectable through the shared Model settings.
+
+The optional OpenAI-compatible adapter remains available for endpoints that
+authorize app access. Set `OPENAI_API_MODE=responses` when that endpoint uses
+Responses. Model discovery alone does not establish generation access.
 
 ## Verification
 
