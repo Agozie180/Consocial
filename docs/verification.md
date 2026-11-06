@@ -11,7 +11,7 @@
 | Framework doctor | Linux CI checks the documented parent-owned child tables; three inherited review warnings below | `pnpm agent-native:doctor` |
 | Completion/recovery browser regression | Passed: partial save, live checks, approval/export rejection, photo retry, hidden-history keyboard behavior, mobile width | `node scripts/qa-studio-readiness.mjs` |
 | Studio smoke check after approval hardening | Passed: sample creation, persisted manual edit, lock, Pexels selection, human approval, outdated approval, history restore, PNG/text downloads, mobile width; no page JS errors | `node scripts/qa-consocial.mjs` |
-| Hosted access boundary | `/` and `/projects` served sign-in; anonymous `list-campaigns` returned 401; no page JS errors | Public-route smoke check |
+| Hosted access boundary | Sign-in form is interactive; anonymous campaign reads and PNG/text downloads return 401; bootstrap warning noted below | Public-route smoke check |
 
 Browser checks use an authenticated local QA session from
 `node scripts/inspect-browser.mjs`, followed by the indicated script. Chromium
@@ -86,3 +86,10 @@ Hosted file storage has no configured durable provider yet. PostgreSQL persisten
 and public sign-in have been checked; authenticated hosted uploads and multi-user
 team review are not claimed as verified. X/Twitter retrieval is not configured.
 Clips recording and official submission are separate remaining steps.
+
+The deployed `/projects` bootstrap reports recoverable React error #418 before
+redirecting to `/sign-in`. Two fresh browser contexts reached the interactive
+sign-in form, and unsigned data/download requests remained denied. A supported
+static loading fallback did not remove the warning, so the original shell was
+retained. The exact hydration mismatch remains unresolved; this is not a clean
+browser-console result or a claim that hosted authenticated workflows were tested.

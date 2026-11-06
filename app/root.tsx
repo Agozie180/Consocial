@@ -189,7 +189,7 @@ export default function Root() {
     <AppToolkitProvider>
       <AppProviders
         queryClient={queryClient}
-        clientOnlyFallback={<div className="studio-loading" role="status">Opening Consocial…</div>}
+        skeletonLayout="prompt-library"
         toaster={<Toaster richColors position="bottom-left" />}
         i18n={{ catalog: i18nCatalog }}
       >
