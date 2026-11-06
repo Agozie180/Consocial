@@ -123,7 +123,7 @@ async function putObject(
 
   const hostUrl = new URL(cfg.endpoint);
   const host = hostUrl.host;
-  const canonicalUri = `/${cfg.bucket}/${key.split("/").map(rfc3986).join("/")}`;
+  const canonicalUri = canonicalObjectUri(cfg, key);
 
   const payloadHash = await sha256(body);
 
@@ -167,7 +167,7 @@ async function putObject(
     `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${credentialScope}, ` +
     `SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
-  const url = `${cfg.endpoint}${canonicalUri}`;
+  const url = `${hostUrl.origin}${canonicalUri}`;
   const res = await fetch(url, {
     method: "PUT",
     headers: {
@@ -197,7 +197,10 @@ function publicObjectUrl(cfg: S3Config, key: string): string | null {
 }
 
 function canonicalObjectUri(cfg: S3Config, key: string): string {
-  return `/${cfg.bucket}/${key.split("/").map(rfc3986).join("/")}`;
+  // Gateways such as Supabase include a path in the S3 endpoint. That path
+  // must appear exactly once in both the request URL and its SigV4 signature.
+  const basePath = new URL(cfg.endpoint).pathname.replace(/\/+$/, "");
+  return `${basePath}/${cfg.bucket}/${key.split("/").map(rfc3986).join("/")}`;
 }
 
 function s3Timestamp() {
@@ -286,7 +289,7 @@ export async function getS3Object(key: string): Promise<Buffer> {
     amzDate,
   });
   const res = await fetch(
-    `${cfg.endpoint}${canonicalObjectUri(cfg, objectKey)}`,
+    `${hostUrl.origin}${canonicalObjectUri(cfg, objectKey)}`,
     {
       headers: {
         ...headers,
@@ -351,7 +354,7 @@ export async function getPresignedS3ObjectUrl(
   );
   params.set("X-Amz-Signature", toHex(await hmac(signingKey, stringToSign)));
   return {
-    url: `${cfg.endpoint}${canonicalObjectUri(cfg, objectKey)}?${canonicalQuery(
+    url: `${hostUrl.origin}${canonicalObjectUri(cfg, objectKey)}?${canonicalQuery(
       params,
     )}`,
     expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString(),

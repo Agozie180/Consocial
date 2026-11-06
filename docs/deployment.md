@@ -25,6 +25,32 @@ across deployments so saved AttachmentRefs remain readable. Follow the installed
 Core storage documentation when configuring encryption rather than inventing a
 new app-specific key format.
 
+### Supabase option for database and files
+
+Supabase offers a [Free plan](https://supabase.com/pricing) with usage limits for
+PostgreSQL and Storage. Confirm the current allowance in the signup dashboard;
+this is an available migration option, not the deployment's current provider.
+The installed framework requires PostgreSQL and does not accept a Turso/libSQL
+URL. Moving only campaign tables to Turso would leave the framework database
+dependency in place.
+
+For a Supabase project, use its transaction-pooler connection as `DATABASE_URL`
+and its direct or session-pooler connection as `DATABASE_URL_UNPOOLED` for release
+migrations. The database password and storage credentials are separate. For
+files, create a private bucket and copy the endpoint, region and S3 access keys
+from the project's Storage settings into the five `S3_*` variables above. Retain
+the full endpoint path (usually `/storage/v1/s3`). Both private campaign blobs
+and the asset adapter include that path in their signed requests. Leave the
+public base URL unset for a private bucket.
+
+Before changing the live database, back up the Neon database, restore its app
+and framework tables into the new PostgreSQL project, and compare row counts
+and campaign revisions. Preserve the existing auth and secret-encryption keys.
+Verify sign-in, saved campaigns, agent edits and private uploads on a preview
+using the new database before switching production. Retain Neon until the new
+deployment and rollback have been checked. Only then disconnect any billed
+Neon resource; changing `DATABASE_URL` alone does not cancel its billing.
+
 After connecting storage, test through normal application actions:
 
 1. Upload a small text brief and screenshot to a new private test campaign.
