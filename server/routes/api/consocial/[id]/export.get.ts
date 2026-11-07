@@ -4,11 +4,12 @@ import { getSession } from "@agent-native/core/server";
 import { runWithRequestContext } from "@agent-native/core/server/request-context";
 import { exportRevision, renderMemePng, assertCreativeReady } from "../../../../lib/meme-export.js";
 import { checkCampaign } from "../../../../../shared/consocial.js";
+import { withCampaignHttpErrors } from "../../../../lib/campaign-http.js";
 
 export default defineEventHandler(async event => {
   const session = await getSession(event);
   if (!session) throw createError({ statusCode: 401, statusMessage: "Sign in to download this meme." });
-  return runWithRequestContext({ userEmail: session.email, orgId: session.orgId ?? undefined }, async () => {
+  return withCampaignHttpErrors(() => runWithRequestContext({ userEmail: session.email, orgId: session.orgId ?? undefined }, async () => {
     const id = getRouterParam(event, "id") ?? "", query = getQuery(event), version = Number(query.version);
     if (!Number.isInteger(version) || version < 1) throw createError({ statusCode: 400, statusMessage: "A saved revision is required." });
     const { campaign, revision } = await exportRevision(id, version);
@@ -24,5 +25,5 @@ export default defineEventHandler(async event => {
     setHeader(event, "Content-Type", "image/png");
     setHeader(event, "Content-Disposition", `${query.preview === "1" ? "inline" : "attachment"}; filename="${filename}-v${version}.png"`);
     return renderMemePng(id, version);
-  });
+  }));
 });

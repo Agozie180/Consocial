@@ -10,6 +10,7 @@ import {
 import sharp from "sharp";
 
 import { openCampaignAttachment } from "../../../../../lib/read-campaign-attachment.js";
+import { withCampaignHttpErrors } from "../../../../../lib/campaign-http.js";
 
 export default defineEventHandler(async (event) => {
   const session = await getSession(event);
@@ -18,7 +19,7 @@ export default defineEventHandler(async (event) => {
       statusCode: 401,
       message: "Sign in to open this file.",
     });
-  return runWithRequestContext(
+  return withCampaignHttpErrors(() => runWithRequestContext(
     { userEmail: session.email, orgId: session.orgId ?? undefined },
     async () => {
       const { file } = await openCampaignAttachment(
@@ -55,5 +56,5 @@ export default defineEventHandler(async (event) => {
       );
       return file.data;
     },
-  );
+  ));
 });
