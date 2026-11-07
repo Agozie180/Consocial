@@ -8,6 +8,7 @@ try {
   await page.goto("http://localhost:8100/projects", { waitUntil: "domcontentloaded", timeout: 90000 });
   await page.waitForFunction(() => /Understands the brief|Something went wrong|Sign in|Internal Server Error/i.test(document.body?.innerText ?? ""), undefined, { timeout: 30000 }).catch(() => {});
   const localSignIn = page.getByRole("button", { name: "Continue as local dev" });
+  if (new URL(page.url()).pathname === "/sign-in") await localSignIn.waitFor({ timeout: 60000 });
   if (await localSignIn.isVisible()) {
     await localSignIn.click();
     await page.getByRole("heading", { name: "Understands the brief. Gets the joke." }).waitFor({ timeout: 60000 });

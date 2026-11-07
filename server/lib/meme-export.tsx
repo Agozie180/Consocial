@@ -3,10 +3,18 @@ import { and, eq } from "drizzle-orm";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { checkCampaign, type CampaignData, type Campaign } from "../../shared/consocial.js";
+import {
+  checkCampaign,
+  type CampaignData,
+  type Campaign,
+} from "../../shared/consocial.js";
 import { MemeArtwork } from "../../shared/MemeArtwork.js";
 import { getDb, schema } from "../db/index.js";
-import { requireCampaign, studioErrors } from "./consocial.js";
+import {
+  requireCampaign,
+  resolveCampaignAssets,
+  studioErrors,
+} from "./consocial.js";
 import { boundedBody } from "./source-reader.js";
 import { getObject } from "./storage.js";
 
@@ -30,7 +38,10 @@ export async function exportRevision(id: string, version: number) {
 }
 // Used by both the action and binary download route. Knowing a URL must not
 // bypass the same completion checks shown in the studio.
-export function assertCreativeReady(data: CampaignData, mode: Campaign["mode"]) {
+export function assertCreativeReady(
+  data: CampaignData,
+  mode: Campaign["mode"],
+) {
   const problems = checkCampaign(data, mode).filter(
     (check) => check.group === "creative" && check.kind === "block",
   );
@@ -80,41 +91,46 @@ export async function renderMemePng(id: string, version: number) {
       "A text layer extends beyond the canvas. Move or resize it before export.",
       "export_not_ready",
     );
-  const [photoHref, secondHref] = await Promise.all([
-    photoDataUri(c.background!.src),
-    c.secondPhoto ? photoDataUri(c.secondPhoto.src) : undefined,
-  ]);
-  let logoHref: string | undefined;
   const sharp = (await import("sharp")).default;
-  if (c.logoAssetId) {
-    const { assertAccess } = await import("@agent-native/core/sharing");
-    const [asset] = await getDb()
-      .select()
-      .from(schema.imageAssets)
-      .where(eq(schema.imageAssets.id, c.logoAssetId))
-      .limit(1);
-    if (
-      !asset ||
-      !revision.data.libraryId ||
-      asset.libraryId !== revision.data.libraryId
-    )
-      studioErrors.noWrite(
-        "This revision's logo is unavailable.",
-        "invalid_reference",
-      );
-    await assertAccess("asset-library", asset.libraryId, "viewer");
-    const png = await sharp(await getObject(asset.objectKey))
-      .resize({ width: 400, withoutEnlargement: true })
-      .png()
-      .toBuffer();
-    logoHref = `data:image/png;base64,${png.toString("base64")}`;
-  }
+  const assets = await resolveCampaignAssets(revision.data);
+  const entries = await Promise.all(
+    assets.map(async (asset) => {
+      const png = await sharp(await getObject(asset.objectKey), {
+        limitInputPixels: 40_000_000,
+      })
+        .rotate()
+        .resize({
+          width: 1800,
+          height: 1800,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+        .png()
+        .toBuffer();
+      return [
+        asset.id,
+        `data:image/png;base64,${png.toString("base64")}`,
+      ] as const;
+    }),
+  );
+  const assetHrefs = Object.fromEntries(entries);
+  const [photoHref, secondHref] = await Promise.all([
+    c.backgroundAssetId
+      ? assetHrefs[c.backgroundAssetId]
+      : c.background
+        ? photoDataUri(c.background.src)
+        : undefined,
+    c.layout === "split" && c.secondPhoto
+      ? photoDataUri(c.secondPhoto.src)
+      : undefined,
+  ]);
   const svg = renderToStaticMarkup(
     <MemeArtwork
       composition={c}
       photoHref={photoHref}
       secondHref={secondHref}
-      logoHref={logoHref}
+      logoHref={c.logoAssetId ? assetHrefs[c.logoAssetId] : undefined}
+      assetHrefs={assetHrefs}
     />,
   );
   return sharp(Buffer.from(svg)).png().toBuffer();

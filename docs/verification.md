@@ -1,5 +1,14 @@
 # Verification and audit
 
+## Judge-audit improvements — November 7, 2026
+
+[Implementation and fresh-run evidence](audit-improvements.md): 488 tests,
+typecheck and bundle build passed; Linux doctor returned no findings and three
+reviewed inherited warnings. Browser checks verified stale-copy enforcement,
+direct evidence/rule editing and two exact image overlays in real downloads.
+A fresh public-source agent run and a separate editorial revision are documented
+with their limitations. These changes are local, not a new production acceptance run.
+
 ## Supabase migration — November 7, 2026
 
 Production at https://consocial-eight.vercel.app now uses Supabase PostgreSQL

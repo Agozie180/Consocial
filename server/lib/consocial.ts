@@ -1,7 +1,11 @@
 import { defineActionErrors } from "@agent-native/core/action";
 import { assertAccess } from "@agent-native/core/sharing";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 
+import {
+  evidenceProblem,
+  normalizedExcerpt,
+} from "../../shared/campaign-evidence.js";
 import {
   campaignSchema,
   checkCampaign,
@@ -9,6 +13,7 @@ import {
   type CampaignData,
 } from "../../shared/consocial.js";
 import { getDb, schema } from "../db/index.js";
+import { canReadDraftAsset, resolveDraftReadScope } from "./library-access.js";
 
 export const studioErrors = defineActionErrors(
   "not_authenticated",
@@ -65,35 +70,26 @@ export async function campaignResult(id: string) {
 }
 export async function validateReferences(id: string, data: CampaignData) {
   const sources = await getDb()
-    .select({ id: schema.campaignSources.id })
+    .select()
     .from(schema.campaignSources)
     .where(eq(schema.campaignSources.campaignId, id));
-  const known = new Set(sources.map((s) => s.id));
   for (const fact of data.brief.facts) {
-    if (
-      fact.sourceIds.some((source) => !known.has(source)) ||
-      (fact.status === "source-backed" && !fact.sourceIds.length)
-    )
-      studioErrors.noWrite(
-        "Every source-backed fact needs evidence from this campaign.",
-        "invalid_reference",
+    // Recover a literal quote for older exact-match facts without inventing evidence.
+    if (fact.status === "source-backed" && !fact.evidence?.length) {
+      const source = sources.find(
+        (s) =>
+          fact.sourceIds.includes(s.id) &&
+          normalizedExcerpt(s.text).includes(normalizedExcerpt(fact.text)),
       );
+      if (source && fact.text.trim())
+        fact.evidence = [{ sourceId: source.id, quote: fact.text }];
+    }
+    const problem = evidenceProblem(fact, sources);
+    if (problem) studioErrors.noWrite(problem, "invalid_reference");
   }
   if (data.libraryId)
     await assertAccess("asset-library", data.libraryId, "viewer");
-  if (data.composition.logoAssetId) {
-    const [asset] = await getDb()
-      .select()
-      .from(schema.imageAssets)
-      .where(eq(schema.imageAssets.id, data.composition.logoAssetId))
-      .limit(1);
-    if (!asset || !data.libraryId || asset.libraryId !== data.libraryId)
-      studioErrors.noWrite(
-        "Choose a logo from this campaign's brand kit.",
-        "invalid_reference",
-      );
-    await assertAccess("asset-library", asset.libraryId, "viewer");
-  }
+  await resolveCampaignAssets(data);
   if (
     data.selectedConceptId &&
     !data.concepts.some((c) => c.id === data.selectedConceptId)
@@ -107,6 +103,68 @@ export async function validateReferences(id: string, data: CampaignData) {
     data.composition.layers.length
   )
     studioErrors.noWrite("Text layer IDs must be unique.", "invalid_reference");
+  const imageIds = (data.composition.imageLayers ?? []).map((l) => l.id);
+  if (new Set(imageIds).size !== imageIds.length)
+    studioErrors.noWrite(
+      "Image layer IDs must be unique.",
+      "invalid_reference",
+    );
+  for (const concept of data.concepts) {
+    if (concept.factIndexes?.some((index) => index >= data.brief.facts.length))
+      studioErrors.noWrite(
+        "Concept evidence must refer to facts in this brief.",
+        "invalid_reference",
+      );
+  }
+}
+
+export async function resolveCampaignAssets(data: CampaignData) {
+  const c = data.composition;
+  const ids = [
+    ...new Set(
+      [
+        c.logoAssetId,
+        c.backgroundAssetId,
+        ...(c.imageLayers ?? []).map((l) => l.assetId),
+        ...(data.brief.requiredAssetIds ?? []),
+      ].filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  if (!ids.length) return [];
+  if (!data.libraryId)
+    return studioErrors.noWrite(
+      "Select a brand kit before using its images.",
+      "invalid_reference",
+    );
+  await assertAccess("asset-library", data.libraryId, "viewer");
+  const assets = await getDb()
+    .select()
+    .from(schema.imageAssets)
+    .where(inArray(schema.imageAssets.id, ids));
+  if (
+    assets.length !== ids.length ||
+    assets.some(
+      (asset) =>
+        asset.libraryId !== data.libraryId || asset.mediaType !== "image",
+    )
+  )
+    studioErrors.noWrite(
+      "Use available images from this campaign's selected kit.",
+      "invalid_reference",
+    );
+  if (
+    assets.some(
+      (asset) => asset.role === "generated" && asset.status === "candidate",
+    )
+  ) {
+    const scope = await resolveDraftReadScope([data.libraryId]);
+    if (assets.some((asset) => !canReadDraftAsset(scope, asset)))
+      studioErrors.noWrite(
+        "This draft image is not available to your account.",
+        "invalid_reference",
+      );
+  }
+  return assets;
 }
 export async function saveCampaignRevision(
   id: string,
@@ -133,16 +191,14 @@ export async function saveCampaignRevision(
         "revision_conflict",
         { statusCode: 409 },
       );
-    await tx
-      .insert(schema.campaignRevisions)
-      .values({
-        campaignId: id,
-        version: expectedVersion + 1,
-        data,
-        title,
-        note,
-        createdAt: now,
-      });
+    await tx.insert(schema.campaignRevisions).values({
+      campaignId: id,
+      version: expectedVersion + 1,
+      data,
+      title,
+      note,
+      createdAt: now,
+    });
   });
   return campaignResult(id);
 }

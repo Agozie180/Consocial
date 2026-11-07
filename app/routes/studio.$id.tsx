@@ -6,6 +6,7 @@ import {
   writeClientAppState,
   getBrowserTabId,
 } from "@agent-native/core/client/hooks";
+import { useT } from "@agent-native/core/client/i18n";
 import { ShareButton } from "@agent-native/toolkit/app/sharing";
 import {
   IconArrowLeft,
@@ -28,9 +29,12 @@ import { useParams, Link, useBlocker } from "react-router";
 import { toast } from "sonner";
 import type { z } from "zod";
 
+import { BriefRulesEditor } from "@/components/consocial/BriefRulesEditor";
 import { CampaignIntake } from "@/components/consocial/CampaignIntake";
-import { StockPicker } from "@/components/consocial/StockPicker";
+import { EvidenceEditor } from "@/components/consocial/EvidenceEditor";
+import { ImageLayersEditor } from "@/components/consocial/ImageLayersEditor";
 import { MemePreview } from "@/components/consocial/MemePreview";
+import { StockPicker } from "@/components/consocial/StockPicker";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -44,6 +48,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { campaignSourceFileUrl } from "@/lib/campaign-upload";
 
+import { applyCampaignEdit, type CopyField } from "../../shared/campaign-edit";
 import type { PendingCampaignFile } from "../../shared/campaign-intake";
 import {
   canvasSize,
@@ -77,6 +82,7 @@ export default function StudioRoute() {
 }
 
 function Studio({ result }: { result: Result }) {
+  const t = useT();
   const campaign = result.campaign;
   const queryClient = useQueryClient();
   async function acceptResult(saved: Result) {
@@ -129,7 +135,6 @@ function Studio({ result }: { result: Result }) {
     "list-assets",
     {
       libraryId: draft.libraryId ?? undefined,
-      category: "logo",
       mediaType: "image",
     },
     { enabled: Boolean(draft.libraryId) },
@@ -149,6 +154,7 @@ function Studio({ result }: { result: Result }) {
         campaignId: campaign.id,
         revision: baseVersion,
         layerId: selected,
+        layerType: selected.startsWith("image:") ? "image" : "text",
         unsavedEdits: dirty,
       },
       { requestSource: tab },
@@ -168,9 +174,12 @@ function Studio({ result }: { result: Result }) {
   const busy =
     update.isPending || approve.isPending || restore.isPending || dispatching;
   const checks = checkCampaign(draft, campaign.mode);
+  const selectedIdea = draft.concepts.find(
+    (idea) => idea.id === draft.selectedConceptId,
+  );
   const blockers = checks.filter((c) => c.kind === "block").length;
   function change(patch: Partial<CampaignData>) {
-    setDraft((d) => ({ ...d, ...patch }));
+    setDraft((d) => applyCampaignEdit(d, patch));
     setDirty(true);
   }
   function changeLayer(patch: Partial<TextLayer>) {
@@ -186,12 +195,18 @@ function Studio({ result }: { result: Result }) {
   async function save(
     patch?: Partial<CampaignData>,
     note = "Edited in studio",
+    reviewed: CopyField[] = [],
   ) {
     try {
+      const next = patch ? applyCampaignEdit(draft, patch) : draft;
       const saved = await update.mutateAsync({
         id: campaign.id,
         expectedVersion: baseVersion,
-        patch: patch ?? draft,
+        patch: next,
+        reviewCopy: (["caption", "altText"] as CopyField[]).filter(
+          (field) =>
+            reviewed.includes(field) || (next.copyReview?.[field] ?? true),
+        ),
         note,
       });
       setDraft(saved.campaign.data);
@@ -341,7 +356,9 @@ function Studio({ result }: { result: Result }) {
                 ? "Approved"
                 : campaign.approvedVersion
                   ? "Approval outdated"
-                  : blockers ? "Draft incomplete" : "Ready for review"}
+                  : blockers
+                    ? "Draft incomplete"
+                    : "Ready for review"}
           </span>
           <Button
             variant="ghost"
@@ -425,6 +442,14 @@ function Studio({ result }: { result: Result }) {
             >
               <MemePreview
                 composition={c}
+                assetHrefs={Object.fromEntries(
+                  [
+                    c.backgroundAssetId,
+                    ...(c.imageLayers ?? []).map((l) => l.assetId),
+                  ]
+                    .filter((id): id is string => Boolean(id))
+                    .map((id) => [id, appPath(`/api/assets/${id}/content`)]),
+                )}
                 selected={selected}
                 onSelect={setSelected}
                 logoHref={
@@ -433,27 +458,31 @@ function Studio({ result }: { result: Result }) {
                     : undefined
                 }
               />
-              {!c.background && (
-                <div className="canvas-empty">
-                  <IconPhoto size={40} />
-                  <h2>Your joke goes here.</h2>
-                  <p>Ask the agent to build a draft, or start with a photo.</p>
-                  <Button onClick={() => setPhotoTarget("background")}>
-                    Find a photo
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() =>
-                      void ask(
-                        "Read get-campaign and the saved brief and sources. Save the sourced brief, three different concepts and one selected editable composition using Pexels photos, plus post caption and alt text. Only open attachments that exist in the returned sources. Read back the campaign and resolve creative blockers before reporting completion.",
-                      )
-                    }
-                  >
-                    Create a draft with the agent <IconMessage size={16} />
-                  </Button>
-                </div>
-              )}
+              {!c.background &&
+                !c.backgroundAssetId &&
+                !c.imageLayers?.length && (
+                  <div className="canvas-empty">
+                    <IconPhoto size={40} />
+                    <h2>Your joke goes here.</h2>
+                    <p>
+                      Ask the agent to build a draft, or start with a photo.
+                    </p>
+                    <Button onClick={() => setPhotoTarget("background")}>
+                      Find a photo
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() =>
+                        void ask(
+                          "Read get-campaign and the saved brief and sources. Save the sourced brief, three different concepts and one selected editable composition using Pexels photos, plus post caption and alt text. Only open attachments that exist in the returned sources. Read back the campaign and resolve creative blockers before reporting completion.",
+                        )
+                      }
+                    >
+                      Create a draft with the agent <IconMessage size={16} />
+                    </Button>
+                  </div>
+                )}
             </div>
           </div>
           <div className="canvas-foot">
@@ -461,7 +490,7 @@ function Studio({ result }: { result: Result }) {
               {size.width} × {size.height} px <span>·</span> Version{" "}
               {baseVersion}
             </span>
-            {c.background && (
+            {c.background && !c.backgroundAssetId && (
               <a href={c.background.url} target="_blank" rel="noreferrer">
                 {c.background.photographer} / Pexels{" "}
                 <IconExternalLink size={12} />
@@ -557,6 +586,28 @@ function Studio({ result }: { result: Result }) {
                 </div>
               )}
             </div>
+            {selectedIdea && (
+              <div className="concept-evidence">
+                <strong>{t("consocial.whyFits")}</strong>
+                <p>{selectedIdea.rationale}</p>
+                {selectedIdea.factIndexes?.map(
+                  (index) =>
+                    draft.brief.facts[index] && (
+                      <blockquote key={index}>
+                        <span>{draft.brief.facts[index].text}</span>
+                        <small>
+                          {draft.brief.facts[index].status === "source-backed"
+                            ? t("consocial.fromResearch")
+                            : draft.brief.facts[index].status ===
+                                "user-supplied"
+                              ? t("consocial.fromBrief")
+                              : t("consocial.needsVerification")}
+                        </small>
+                      </blockquote>
+                    ),
+                )}
+              </div>
+            )}
           </div>
         </section>
         <aside className="studio-inspector">
@@ -592,7 +643,7 @@ function Studio({ result }: { result: Result }) {
                     </button>
                   ))}
                 </div>
-                {layer && (
+                {layer && !selected.startsWith("image:") && (
                   <>
                     <div className="field-label">
                       <label htmlFor="layer-text">
@@ -821,7 +872,7 @@ function Studio({ result }: { result: Result }) {
               </div>
               <div className="inspector-section">
                 <h2>
-                  <IconPalette size={16} /> Brand kit
+                  <IconPalette size={16} /> {t("consocial.assets")}
                 </h2>
                 <label className="form-field">
                   Use a saved kit
@@ -830,10 +881,20 @@ function Studio({ result }: { result: Result }) {
                     onChange={(e) =>
                       change({
                         libraryId: e.target.value || null,
-                        composition: { ...c, logoAssetId: null },
+                        brief: { ...draft.brief, requiredAssetIds: [] },
+                        composition: {
+                          ...c,
+                          logoAssetId: null,
+                          backgroundAssetId: null,
+                          imageLayers: [],
+                        },
                       })
                     }
-                    disabled={c.logoLocked}
+                    disabled={
+                      c.logoLocked ||
+                      (c.backgroundLocked && Boolean(c.backgroundAssetId)) ||
+                      c.imageLayers?.some((l) => l.locked)
+                    }
                   >
                     <option value="">No brand kit</option>
                     {(Array.isArray(libraries)
@@ -851,58 +912,78 @@ function Studio({ result }: { result: Result }) {
                     <Link to={`/library/${draft.libraryId}`}>
                       Open brand assets <IconExternalLink size={13} />
                     </Link>
-                    <label className="form-field">
-                      Logo
-                      <select
-                        value={c.logoAssetId ?? ""}
-                        disabled={c.logoLocked}
-                        onChange={(e) =>
-                          change({
-                            composition: {
-                              ...c,
-                              logoAssetId: e.target.value || null,
+                    <ImageLayersEditor
+                      composition={c}
+                      assets={kitAssets?.assets ?? []}
+                      required={draft.brief.requiredAssetIds ?? []}
+                      selected={selected}
+                      disabled={dirty || busy || stale}
+                      onSelect={setSelected}
+                      onChange={(composition) => change({ composition })}
+                      onLock={(composition) =>
+                        void save({ composition }, "Changed image layer lock")
+                      }
+                      onRequired={(requiredAssetIds) =>
+                        setBrief({ requiredAssetIds })
+                      }
+                    />
+                    <details className="legacy-logo">
+                      <summary>Corner logo</summary>
+                      <label className="form-field">
+                        Logo
+                        <select
+                          value={c.logoAssetId ?? ""}
+                          disabled={c.logoLocked}
+                          onChange={(e) =>
+                            change({
+                              composition: {
+                                ...c,
+                                logoAssetId: e.target.value || null,
+                              },
+                            })
+                          }
+                        >
+                          <option value="">Choose a logo from this kit</option>
+                          {kitAssets?.assets?.map((asset: any) => (
+                            <option value={asset.id} key={asset.id}>
+                              {asset.title || "Untitled logo"}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={dirty || busy}
+                        onClick={() =>
+                          void save(
+                            {
+                              composition: { ...c, logoLocked: !c.logoLocked },
                             },
-                          })
+                            "Changed logo lock",
+                          )
                         }
                       >
-                        <option value="">Choose a logo from this kit</option>
-                        {kitAssets?.assets?.map((asset: any) => (
-                          <option value={asset.id} key={asset.id}>
-                            {asset.title || "Untitled logo"}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={dirty || busy}
-                      onClick={() =>
-                        void save(
-                          { composition: { ...c, logoLocked: !c.logoLocked } },
-                          "Changed logo lock",
-                        )
-                      }
-                    >
-                      {c.logoLocked ? (
-                        <IconLock size={14} />
-                      ) : (
-                        <IconLockOpen size={14} />
-                      )}{" "}
-                      {c.logoLocked ? "Unlock logo" : "Lock logo"}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() =>
-                        void ask(
-                          "Inspect this campaign's selected brand kit. Apply its approved logo as an exact overlay using logoAssetId, and preserve other edits. Do not generate or approximate the logo.",
-                        )
-                      }
-                    >
-                      Use kit logo <IconMessage size={14} />
-                    </Button>
+                        {c.logoLocked ? (
+                          <IconLock size={14} />
+                        ) : (
+                          <IconLockOpen size={14} />
+                        )}{" "}
+                        {c.logoLocked ? "Unlock logo" : "Lock logo"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() =>
+                          void ask(
+                            "Inspect this campaign's selected brand kit. Apply its approved logo as an exact overlay using logoAssetId, and preserve other edits. Do not generate or approximate the logo.",
+                          )
+                        }
+                      >
+                        Use kit logo <IconMessage size={14} />
+                      </Button>
+                    </details>
                   </>
                 )}
               </div>
@@ -959,59 +1040,40 @@ function Studio({ result }: { result: Result }) {
                       setBrief({
                         requiredStrings: e.target.value
                           .split("\n")
-                          .filter(Boolean),
+                          .slice(0, 30),
+                      })
+                    }
+                    onBlur={() =>
+                      setBrief({
+                        requiredStrings: draft.brief.requiredStrings.filter(
+                          (s) => s.trim(),
+                        ),
                       })
                     }
                   />
                 </label>
-                <div className="brief-meta">
-                  <span>{draft.brief.competitionType}</span>
-                  <span>{draft.brief.deadline}</span>
-                  <span>
-                    AI policy: {draft.brief.aiPolicy.replace(/-/g, " ")}
-                  </span>
-                </div>
+                <BriefRulesEditor brief={draft.brief} onChange={setBrief} />
               </div>
               <div className="inspector-section">
                 <h2>Evidence & requirements</h2>
-                {draft.brief.facts.map((fact, i) => (
-                  <div className="fact-card" key={i}>
-                    <span className="evidence-label">
-                      {fact.status.replace(/-/g, " ")}
-                    </span>
-                    <p>{fact.text}</p>
-                    {fact.sourceIds.map((sourceId) => {
-                      const source = result.sources.find(
-                        (s) => s.id === sourceId,
-                      );
-                      return source?.url ? (
-                        <a
-                          href={source.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          key={sourceId}
-                        >
-                          {source.title}
-                          <IconExternalLink size={12} />
-                        </a>
-                      ) : (
-                        <small key={sourceId}>{source?.title}</small>
-                      );
-                    })}
-                  </div>
-                ))}
-                {draft.brief.rules.map((r, i) => (
-                  <p className="rule-line" key={i}>
-                    <IconCheck size={14} />
-                    {r}
-                  </p>
-                ))}
-                {draft.brief.unknowns.map((u, i) => (
-                  <p className="unknown-line" key={i}>
-                    <IconAlertCircle size={15} />
-                    {u}
-                  </p>
-                ))}
+                <EvidenceEditor
+                  facts={draft.brief.facts}
+                  sources={result.sources}
+                  onChange={(facts) => {
+                    // Fact indexes are positional. Clear concept links when facts are removed.
+                    change({
+                      brief: { ...draft.brief, facts },
+                      ...(facts.length < draft.brief.facts.length
+                        ? {
+                            concepts: draft.concepts.map((idea) => ({
+                              ...idea,
+                              factIndexes: [],
+                            })),
+                          }
+                        : {}),
+                    });
+                  }}
+                />
                 <Button
                   variant="outline"
                   disabled={busy || stale}
@@ -1119,10 +1181,13 @@ function Studio({ result }: { result: Result }) {
             </TabsContent>
             <TabsContent value="checks" className="inspector-content">
               <div className="inspector-section">
-                <h2>{blockers ? "Finish the draft" : "Ready for a second look"}</h2>
+                <h2>
+                  {blockers ? "Finish the draft" : "Ready for a second look"}
+                </h2>
                 {dirty && (
                   <div className="source-notice">
-                    Previewing unsaved edits. Save to update the shared revision.
+                    Previewing unsaved edits. Save to update the shared
+                    revision.
                   </div>
                 )}
                 {(["creative", "rules", "delivery"] as const).map((group) => (
@@ -1176,6 +1241,25 @@ function Studio({ result }: { result: Result }) {
           <p>Your post copy stays separate from the image.</p>
         </div>
         <div className="post-copy-fields">
+          {(draft.copyReview?.caption === false ||
+            draft.copyReview?.altText === false) && (
+            <div className="copy-review-notice" role="status">
+              <strong>{t("consocial.reviewTitle")}</strong>
+              <span>{t("consocial.reviewDescription")}</span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || stale}
+                onClick={() =>
+                  void ask(
+                    "Review this campaign's current composition and brief. Preserve all design layers and locks. Update only stale post copy and alt text to accurately match the current image, exact text and requirements. Keep deliberate manual wording where it still fits. Save with reviewCopy for the fields you checked, and reread the campaign.",
+                  )
+                }
+              >
+                Update copy with agent <IconMessage size={14} />
+              </Button>
+            </div>
+          )}
           <label className="form-field">
             Post copy
             <Textarea
@@ -1184,6 +1268,22 @@ function Studio({ result }: { result: Result }) {
               onChange={(e) => change({ caption: e.target.value })}
               maxLength={5000}
             />
+            {draft.copyReview?.caption === false && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy || stale || !draft.caption.trim()}
+                onClick={() =>
+                  void save(
+                    undefined,
+                    "Reviewed post copy against current design",
+                    ["caption"],
+                  )
+                }
+              >
+                Post copy still matches
+              </Button>
+            )}
           </label>
           <label className="form-field">
             Alt text
@@ -1193,6 +1293,22 @@ function Studio({ result }: { result: Result }) {
               onChange={(e) => change({ altText: e.target.value })}
               maxLength={2000}
             />
+            {draft.copyReview?.altText === false && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy || stale || !draft.altText.trim()}
+                onClick={() =>
+                  void save(
+                    undefined,
+                    "Reviewed alt text against current design",
+                    ["altText"],
+                  )
+                }
+              >
+                Alt text still matches
+              </Button>
+            )}
           </label>
           {draft.delivery.length > 0 && (
             <details className="delivery-confirm">

@@ -7,6 +7,7 @@ import {
   validateReferences,
   studioErrors,
 } from "../server/lib/consocial.js";
+import { applyCampaignEdit } from "../shared/campaign-edit.js";
 import {
   campaignDataSchema,
   campaignResultSchema,
@@ -36,6 +37,13 @@ export default defineAction({
       .describe(
         "Only the fields to change; include complete nested objects for any changed field",
       ),
+    reviewCopy: z
+      .array(z.enum(["caption", "altText"]))
+      .max(2)
+      .optional()
+      .describe(
+        "Copy fields checked against the final design and brief. Supply both to confirm both; omitted means changed copy is current and unchanged copy becomes stale after a design change.",
+      ),
     note: z
       .string()
       .min(1)
@@ -51,11 +59,22 @@ export default defineAction({
     if (!patch.composition) return false;
     const old = (await requireCampaign(id, "editor")).data.composition;
     const next = patch.composition;
-    return (old.backgroundLocked && !next.backgroundLocked) ||
+    return (
+      (old.backgroundLocked && !next.backgroundLocked) ||
       (old.logoLocked && !next.logoLocked) ||
-      old.layers.some((layer) => layer.locked && next.layers.some((n) => n.id === layer.id && !n.locked));
+      old.layers.some(
+        (layer) =>
+          layer.locked &&
+          next.layers.some((n) => n.id === layer.id && !n.locked),
+      ) ||
+      (old.imageLayers ?? []).some(
+        (layer) =>
+          layer.locked &&
+          next.imageLayers?.some((n) => n.id === layer.id && !n.locked),
+      )
+    );
   },
-  run: async ({ id, expectedVersion, title, patch, note }) => {
+  run: async ({ id, expectedVersion, title, patch, note, reviewCopy }) => {
     const old = await requireCampaign(id, "editor");
     if (old.version !== expectedVersion)
       studioErrors.noWrite(
@@ -63,7 +82,9 @@ export default defineAction({
         "revision_conflict",
         { statusCode: 409 },
       );
-    const data = campaignDataSchema.parse({ ...old.data, ...patch });
+    const data = campaignDataSchema.parse(
+      applyCampaignEdit(old.data, patch, reviewCopy),
+    );
     try {
       assertUnlocked(old.data.composition, data.composition);
     } catch (error) {

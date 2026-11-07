@@ -135,7 +135,7 @@ export default function Projects() {
             disabled={starting}
             placeholder={
               mode === "contest"
-                ? "Paste a contest link, the announcement, or tell us what you're making…"
+                ? "Paste the announcement, add a screenshot, or link the official rules…"
                 : "Tell us about your brand, audience, and the idea you want to get across…"
             }
           />
@@ -178,14 +178,12 @@ export default function Projects() {
                 src={samplePhoto.thumb}
                 alt="Office worker throws papers in frustration"
               />
-              <span className="sample-meme-text">
-                “Just one tiny revision.”
-              </span>
+              <span className="sample-meme-text">“My word is my bond.”</span>
               <span className="sample-badge">CONTEST SAMPLE</span>
             </div>
             <div className="sample-card-text">
               <div>
-                <strong>The tiny revision</strong>
+                <strong>The trust-me contract</strong>
                 <span>JoobEscrow · source-backed product humor</span>
               </div>
               <IconArrowUpRight size={22} />

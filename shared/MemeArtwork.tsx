@@ -7,6 +7,7 @@ export function MemeArtwork({
   photoHref,
   secondHref,
   logoHref,
+  assetHrefs = {},
   selected,
   onSelect,
 }: {
@@ -14,6 +15,7 @@ export function MemeArtwork({
   photoHref?: string;
   secondHref?: string;
   logoHref?: string;
+  assetHrefs?: Record<string, string>;
   selected?: string;
   onSelect?: (id: string) => void;
 }) {
@@ -36,9 +38,17 @@ export function MemeArtwork({
       </defs>
       <g clipPath="url(#canvas-crop)">
         <rect width={w} height={h} fill={c.backgroundColor} />
-        {(photoHref ?? c.background?.src) && (
+        {(photoHref ??
+          (c.backgroundAssetId
+            ? assetHrefs[c.backgroundAssetId]
+            : c.background?.src)) && (
           <image
-            href={photoHref ?? c.background?.src}
+            href={
+              photoHref ??
+              (c.backgroundAssetId
+                ? assetHrefs[c.backgroundAssetId]
+                : c.background?.src)
+            }
             x={0}
             y={header}
             width={c.layout === "split" ? w / 2 : w}
@@ -79,6 +89,49 @@ export function MemeArtwork({
             preserveAspectRatio="xMidYMid meet"
           />
         )}
+        {(c.imageLayers ?? []).map((layer) => (
+          <g
+            key={layer.id}
+            onClick={() => onSelect?.(`image:${layer.id}`)}
+            role={onSelect ? "button" : undefined}
+            tabIndex={onSelect ? 0 : undefined}
+            aria-label={onSelect ? `Select ${layer.label}` : undefined}
+            onKeyDown={
+              onSelect
+                ? (e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelect(`image:${layer.id}`);
+                    }
+                  }
+                : undefined
+            }
+            style={onSelect ? { cursor: "pointer" } : undefined}
+          >
+            <image
+              href={assetHrefs[layer.assetId]}
+              x={(w * layer.x) / 100}
+              y={(h * layer.y) / 100}
+              width={(w * layer.width) / 100}
+              height={(h * layer.height) / 100}
+              preserveAspectRatio="xMidYMid meet"
+            />
+            {onSelect && (
+              <rect
+                x={(w * layer.x) / 100}
+                y={(h * layer.y) / 100}
+                width={(w * layer.width) / 100}
+                height={(h * layer.height) / 100}
+                fill="transparent"
+                stroke={
+                  selected === `image:${layer.id}` ? "#9979ff" : "transparent"
+                }
+                strokeWidth={3}
+                strokeDasharray="10 6"
+              />
+            )}
+          </g>
+        ))}
         {c.layers.map((layer) => {
           const lines = wrapText(
             layer.text,

@@ -23,6 +23,14 @@ revision and unsavedEdits. Read current campaign state before editing, preserve
 manual edits and locks, and verify the persisted result afterward. Never claim
 fresh research, approval, a contest entry, or successful publishing from a draft.
 
+Source-backed facts require verbatim `evidence` excerpts; pasted and screenshot
+evidence stays user-supplied. Link concepts to relevant brief `factIndexes` and
+explain why those facts make the joke work. Use `composition.imageLayers` for
+exact character/co-brand images and `backgroundAssetId` for a saved kit backdrop;
+all assets must belong to the selected kit. Keep `requiredAssetIds` visible in
+checks. After visual/brief edits, review the preserved caption and alt text and
+use `reviewCopy` only for fields actually checked against the final design.
+
 # Inherited Assets capabilities
 
 Assets is an agent-native asset library/generator; UI and agent share actions.

@@ -22,7 +22,15 @@ export function readableHtml(html: string) {
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&#(x[0-9a-f]+|\d+);/gi, (entity, code: string) => {
+      const point = /^x/i.test(code)
+        ? parseInt(code.slice(1), 16)
+        : Number(code);
+      return point > 0 && point <= 0x10ffff
+        ? String.fromCodePoint(point)
+        : entity;
+    })
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/[ \t]+/g, " ")
@@ -52,9 +60,14 @@ export async function readSource(url: string) {
   if (parsed.protocol !== "https:" || parsed.username || parsed.password)
     throw new Error("Use a public HTTPS URL without credentials.");
   if (
-    ["x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "mobile.x.com"].includes(
-      parsed.hostname,
-    )
+    [
+      "x.com",
+      "www.x.com",
+      "twitter.com",
+      "www.twitter.com",
+      "mobile.twitter.com",
+      "mobile.x.com",
+    ].includes(parsed.hostname)
   )
     throw new Error(
       "This X link is saved, but the post cannot be read here. Paste the announcement and organizer replies, or upload screenshots. Include any public project or rules links.",
@@ -80,7 +93,9 @@ export async function readSource(url: string) {
   const title = readableHtml(
     raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? parsed.hostname,
   ).slice(0, 200);
-  const text = readableHtml(raw).slice(0, 18000);
+  const text = (
+    contentType.includes("html") ? readableHtml(raw) : raw.trim()
+  ).slice(0, 18000);
   if (
     text.length < 120 ||
     /^(just a moment|access denied|enable javascript)/i.test(title)

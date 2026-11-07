@@ -118,7 +118,14 @@ try {
   assert.equal(revised.campaign.data.caption, locked.campaign.data.caption);
   assert.equal(revised.campaign.data.altText, locked.campaign.data.altText);
   console.log("PASS agent photo revision preserved locked human text", { version: revised.campaign.version });
-  const exported = await context.request.post(`${base}/_agent-native/actions/export-campaign`, { data: { id, version: revised.campaign.version } });
+  assert.equal(revised.campaign.data.copyReview.altText, false);
+  const staleExport = await context.request.post(`${base}/_agent-native/actions/export-campaign`, { data: { id, version: revised.campaign.version } });
+  assert.ok(!staleExport.ok(), "Changed photo must require a copy review");
+  await expect(page.getByRole("button", { name: /^Stop( generating| response)?$/i })).toHaveCount(0, { timeout: 60_000 });
+  await composer.fill(`Read campaign ${id} again. The background changed, so the preserved copy needs review. Preserve all design layers and locks. Check the caption and update the alt text to describe the actual current photo and exact visible text, then save reviewCopy for both checked fields. Read back and resolve creative blockers. Do not approve or publish.`);
+  await composer.press("Enter");
+  const ready = await waitFor(r => r.campaign.version > revised.campaign.version && complete(r));
+  const exported = await context.request.post(`${base}/_agent-native/actions/export-campaign`, { data: { id, version: ready.campaign.version } });
   assert.equal(exported.status(), 200, await exported.text());
   const links = await exported.json();
   const png = await context.request.get(base + links.imageUrl, { timeout: 60_000 });
@@ -127,7 +134,7 @@ try {
   assert.deepEqual([...pngBytes.subarray(0, 8)], [137,80,78,71,13,10,26,10]);
   const copy = await context.request.get(base + links.copyUrl);
   assert.equal(copy.status(), 200);
-  assert.ok((await copy.text()).includes(revised.campaign.data.caption));
+  assert.ok((await copy.text()).includes(ready.campaign.data.caption));
   await writeFile(".tmp/agent-workflow-export.png", pngBytes);
   await writeFile(".tmp/agent-workflow-export.txt", await copy.text());
   await page.goto(`${base}/studio/${id}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -135,6 +142,6 @@ try {
   await expect(page.locator(".meme-load-status")).toHaveCount(0, { timeout: 60_000 });
   await page.screenshot({ path: ".tmp/agent-workflow.png", fullPage: true });
   assert.deepEqual(errors, []);
-  await writeFile(".tmp/agent-workflow-proof.json", JSON.stringify({ id, resumed: Boolean(resume), draftMs, draftVersion: drafted.campaign.version, lockedVersion: locked.campaign.version, finalVersion: revised.campaign.version, lockedTextPreserved: true, unapprovedUnlockRejected: true, exported: true, errors }, null, 2));
+  await writeFile(".tmp/agent-workflow-proof.json", JSON.stringify({ id, resumed: Boolean(resume), draftMs, draftVersion: drafted.campaign.version, lockedVersion: locked.campaign.version, finalVersion: ready.campaign.version, lockedTextPreserved: true, unapprovedUnlockRejected: true, staleCopyBlocked: true, exported: true, errors }, null, 2));
   console.log("PASS PNG/text exports and persisted UI", { id });
 } finally { await browser.close(); }

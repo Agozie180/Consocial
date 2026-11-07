@@ -32,7 +32,9 @@ The researched deadline is **November 9, 2026, 11:59 PM PT**, which is
   checks and export path are project additions. AI coding assistance was used.
 - Image disclosure: Pexels photos retain photographer/source attribution. Samples
   are labelled pre-authored; Monday Club and Quiet Hours are fictional briefs.
-- Limits: hosted object storage remains unconfigured; X retrieval is unavailable;
+- Storage: production uses Supabase PostgreSQL and private object storage,
+  verified November 7. The latest audit improvements are local until deployed.
+- Limits: automatic X retrieval is unavailable; paste posts or upload screenshots;
   provider quotas apply; nothing auto-publishes or submits contest entries.
 
 ## Remaining submission steps

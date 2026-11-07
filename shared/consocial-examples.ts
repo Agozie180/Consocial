@@ -126,19 +126,21 @@ export function exampleData(kind: "joob" | "brand"): CampaignData {
   data.concepts = [
     {
       id: "reaction",
-      title: brand ? "Before the first sip" : "The tiny revision",
+      title: brand ? "Before the first sip" : "The trust-me contract",
       hook: brand
         ? "A calendar with absolutely no mercy."
-        : "One small change. One very large reaction.",
+        : "The client brought reassurance. The freelancer brought terms.",
       rationale: brand
         ? "A familiar Monday ritual makes the brand feel part of everyday life."
-        : "The freelancer's delivery stress connects the joke to why clear terms and locked funds matter.",
+        : "JoobEscrow's locked funds and delivery deadlines turn a vague promise into a defined agreement. The joke treats 'trust me' as an absurd substitute for funding it.",
       stockQuery: "stressed office man",
       layout: "reaction",
       setup: brand
-        ? "My calendar before I've had coffee:"
-        : "Client: “It's just one tiny revision.”",
-      payoff: brand ? "MONDAY HAS ENTERED THE CHAT." : "THE TINY REVISION:",
+        ? "9:00 AM: “Let's start with a quick brainstorm.”"
+        : "Client: “My word is my bond.”",
+      payoff: brand
+        ? "MY BRAIN IS STILL BREWING."
+        : "GREAT. CAN YOU DEPOSIT THAT IN ESCROW?",
     },
     {
       id: "comparison",
@@ -160,7 +162,7 @@ export function exampleData(kind: "joob" | "brand"): CampaignData {
         : "Freelancer by day. Invoice detective by night.",
       rationale: brand
         ? "An exaggerated workday gives the brand a playful role in the story."
-        : "The detective joke is specific to chasing payment, rather than generic token hype.",
+        : "The joke contrasts chasing invoices with agreeing delivery deadlines and funding escrow up front. It does not claim that disputes or payment risk disappear.",
       stockQuery: "man looking laptop",
       layout: "poster",
       setup: brand
@@ -177,7 +179,7 @@ export function exampleData(kind: "joob" | "brand"): CampaignData {
   data.composition.layers[1].text = data.concepts[0].payoff;
   data.caption = brand
     ? "Powered by coffee and a suspicious number of browser tabs. #MondayClub"
-    : "The project was small. The revision had other plans. Clear terms and locked funds belong in the brief too. #JoobEscrow #JOOB @JoobEscrow";
+    : "“Trust me” is not a funding method. JoobEscrow describes locked funds, delivery deadlines and dispute resolution on BNB Chain. Agree the terms before the files fly. Fees and risks still apply. #JoobEscrow #JOOB @JoobEscrow";
   data.altText = `${data.concepts[0].setup} A frustrated office worker throws papers into the air. Text: ${data.concepts[0].payoff}`;
   data.delivery = brand
     ? [

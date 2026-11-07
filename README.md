@@ -15,7 +15,7 @@ No entry has been submitted and no award is claimed.
 
 Contest participants lose time untangling requirements; brand teams lose context
 when a generated image becomes a flat file. Consocial carries the brief, evidence,
-three concepts, stock-photo composition, human edits, and delivery copy through one
+three concepts, editable photo/character composition, human edits, and delivery copy through one
 shared studio. The user can edit directly or ask the agent to revise the same work.
 
 ## Try the complete workflow
@@ -34,6 +34,10 @@ With the configured agent, start a brand campaign with this brief:
 Then edit and lock a text layer, and ask:
 
 > Change only the background photo. Preserve every text layer and all locks.
+
+The existing wording is preserved and marked for review when the design changes.
+Use **Update copy with agent**, or edit/check the caption and alt text before exporting.
+For a researched product example, see the [new live-run evidence](docs/audit-improvements.md).
 
 ## How it works
 
@@ -57,6 +61,8 @@ flowchart LR
 | Approval belongs to the reviewed version | Explicit human decision and `approvedVersion`; a later edit makes it outdated |
 | Missing copy/photos, overflowing text or poor reaction-header contrast stop completed exports | Shared creative checks in the action and direct download route |
 | Evidence and private originals stay within campaign access | Parent campaign access checks and scoped AttachmentRefs |
+| A source-backed fact needs readable evidence and a matching excerpt | Source status, campaign membership and verbatim-quote validation |
+| A visual change cannot silently ship stale delivery copy | Saved copy-review state, enforced in both action and download routes |
 
 | Integration | Actual use |
 | --- | --- |
@@ -90,12 +96,13 @@ commit keys or QA browser sessions.
   and clipboard screenshots. A file alone can start a campaign.
 - Private source originals, document text extraction, and screenshots the agent can
   inspect with vision. Add more evidence from the studio's Sources tab.
-- Editable briefs with source references, exact wording, explicit unknowns,
-  deadlines, and AI-policy status.
+- Directly editable deadlines, AI policy, rules and source-attributed facts with
+  supporting excerpts; concepts show the facts behind their rationale.
 - Three concept slots and reaction, comparison, and poster layouts.
 - Live Pexels search with photographer attribution and source links.
 - Editable text, position, alignment, font size, color, shade, and aspect ratio.
-- Existing brand libraries and exact logo overlays with access checks.
+- Saved kit backgrounds and up to six independently positioned character/logo
+  overlays, with exact asset requirements, locks and kit/draft access checks.
 - Shared UI/agent actions backed by SQL, optimistic concurrency, text and visual
   locks, immutable revisions, restore, and approval of an exact revision.
 - A warning before leaving unsaved edits.

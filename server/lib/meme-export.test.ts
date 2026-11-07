@@ -1,0 +1,122 @@
+import sharp from "sharp";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { exampleData } from "../../shared/consocial-examples.js";
+
+const state = vi.hoisted(() => ({
+  data: null as any,
+  assets: [] as any[],
+  objects: new Map<string, Buffer>(),
+  resolve: vi.fn(),
+  getObject: vi.fn(),
+  fetch: vi.fn(),
+}));
+vi.mock("../db/index.js", () => ({
+  schema: {
+    campaignRevisions: { campaignId: "campaignId", version: "version" },
+  },
+  getDb: () => ({
+    select: () => ({
+      from: () => ({ where: () => ({ limit: () => [{ data: state.data }] }) }),
+    }),
+  }),
+}));
+vi.mock("./consocial.js", () => ({
+  requireCampaign: async () => ({ mode: "brand" }),
+  resolveCampaignAssets: state.resolve,
+  studioErrors: {
+    noWrite: (message: string) => {
+      throw new Error(message);
+    },
+  },
+}));
+vi.mock("./storage.js", () => ({ getObject: state.getObject }));
+vi.mock("@agent-native/core/extensions/url-safety", () => ({
+  ssrfSafeFetch: state.fetch,
+}));
+import { renderMemePng } from "./meme-export.js";
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  state.data = exampleData("brand");
+  state.data.composition.background = null;
+  state.data.composition.overlay = 0;
+  state.data.composition.layers = [
+    { ...state.data.composition.layers[0], text: "Two exact images" },
+  ];
+  state.data.composition.imageLayers = [
+    {
+      id: "left",
+      assetId: "red",
+      label: "Character",
+      role: "character",
+      x: 10,
+      y: 35,
+      width: 30,
+      height: 30,
+      locked: true,
+    },
+    {
+      id: "right",
+      assetId: "blue",
+      label: "Partner",
+      role: "logo",
+      x: 60,
+      y: 35,
+      width: 30,
+      height: 30,
+      locked: false,
+    },
+  ];
+  state.assets = ["red", "blue"].map((id) => ({ id, objectKey: id }));
+  for (const color of ["red", "blue"])
+    state.objects.set(
+      color,
+      await sharp({
+        create: { width: 24, height: 24, channels: 4, background: color },
+      })
+        .png()
+        .toBuffer(),
+    );
+  state.resolve.mockImplementation(async () => state.assets);
+  state.getObject.mockImplementation(async (key: string) =>
+    state.objects.get(key),
+  );
+});
+describe("Image composition PNG delivery", () => {
+  it("renders two independent exact overlays with no Pexels background", async () => {
+    const png = await renderMemePng("campaign", 2);
+    expect(await sharp(png).metadata()).toMatchObject({
+      width: 1080,
+      height: 1080,
+      format: "png",
+    });
+    const pixel = async (left: number) => [
+      ...(await sharp(png)
+        .extract({ left, top: 540, width: 1, height: 1 })
+        .removeAlpha()
+        .raw()
+        .toBuffer()),
+    ];
+    expect(await pixel(270)).toEqual([255, 0, 0]);
+    expect(await pixel(810)).toEqual([0, 0, 255]);
+    expect(state.fetch).not.toHaveBeenCalled();
+  });
+  it("checks image access before loading bytes and fails closed", async () => {
+    state.resolve.mockRejectedValueOnce(new Error("Access denied"));
+    await expect(renderMemePng("campaign", 2)).rejects.toThrow("Access denied");
+    expect(state.getObject).not.toHaveBeenCalled();
+  });
+  it("refuses stale copy and off-canvas images before any storage read", async () => {
+    state.data.copyReview = { caption: true, altText: false };
+    await expect(renderMemePng("campaign", 2)).rejects.toThrow(
+      /image description/,
+    );
+    state.data.copyReview.altText = true;
+    state.data.composition.imageLayers[0].x = 85;
+    await expect(renderMemePng("campaign", 2)).rejects.toThrow(
+      /Move or resize/,
+    );
+    expect(state.getObject).not.toHaveBeenCalled();
+  });
+});

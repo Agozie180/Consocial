@@ -1,6 +1,7 @@
 import { type BuiltinLocaleCode as LocaleCode } from "@agent-native/core/client/i18n";
 import { creativeContextMessagesByLocale } from "@agent-native/creative-context/messages";
 
+import consocial from "./i18n/consocial";
 import zhTW from "./i18n/zh-TW";
 
 const brandKitDetailEnUS = {
@@ -595,6 +596,7 @@ const auditEnUS = {
 } satisfies Record<string, string>;
 
 const enUS = {
+  consocial,
   creativeContext: creativeContextMessagesByLocale["en-US"],
   root: {
     commandActions: "Actions",
@@ -3677,6 +3679,7 @@ const brandKitsHiIN = {
 
 function mergeMessages(overrides: PartialMessages): Messages {
   return {
+    consocial: { ...enUS.consocial, ...overrides.consocial },
     root: { ...enUS.root, ...overrides.root },
     navigation: { ...enUS.navigation, ...overrides.navigation },
     settings: { ...enUS.settings, ...overrides.settings },

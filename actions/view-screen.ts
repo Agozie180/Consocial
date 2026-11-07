@@ -24,7 +24,7 @@ function screenError(error: unknown): string {
 
 export default defineAction({
   description:
-    "See what the user is currently looking at in Assets, including current library/asset context and pending generation variants.",
+    "See the current Consocial campaign, selected layer, saved revision, copy review and evidence context, or the current asset library and pending variants.",
   schema: z.object({}),
   http: false,
   readOnly: true,
@@ -40,10 +40,34 @@ export default defineAction({
     };
     const nav = navigation as any;
     if (nav?.campaignId) {
-      const { campaign, checks, sources } = await getCampaign.run({ id: nav.campaignId }, ctx);
-      screen.campaign = { id: campaign.id, title: campaign.title, version: campaign.version,
-        approvedVersion: campaign.approvedVersion, brief: campaign.data.brief, composition: campaign.data.composition,
-        checks, sources: sources.map(({ id, title, status }) => ({ id, title, status })) };
+      const { campaign, checks, sources } = await getCampaign.run(
+        { id: nav.campaignId },
+        ctx,
+      );
+      screen.campaign = {
+        id: campaign.id,
+        title: campaign.title,
+        version: campaign.version,
+        approvedVersion: campaign.approvedVersion,
+        brief: campaign.data.brief,
+        composition: campaign.data.composition,
+        selectedConcept:
+          campaign.data.concepts.find(
+            (idea) => idea.id === campaign.data.selectedConceptId,
+          ) ?? null,
+        copyReview: campaign.data.copyReview ?? {
+          caption: true,
+          altText: true,
+        },
+        caption: campaign.data.caption,
+        altText: campaign.data.altText,
+        checks,
+        sources: sources.map(({ id, title, status }) => ({
+          id,
+          title,
+          status,
+        })),
+      };
       screen.selection = await readAppStateForCurrentTab("selection");
     }
     const errors: Record<string, string> = {};

@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { attachmentInfoSchema } from "./campaign-intake.js";
 
 const short = z.string().max(600);
@@ -30,23 +31,66 @@ export const layerSchema = z.object({
   y: z.number().min(0).max(94),
   width: z.number().min(10).max(100),
   fontSize: z.number().min(18).max(100),
-  color: color.describe("Hex text color. Reaction layout's top 25% is white: use dark setup text there."),
+  color: color.describe(
+    "Hex text color. Reaction layout's top 25% is white: use dark setup text there.",
+  ),
   align: z.enum(["left", "center", "right"]),
   weight: z.enum(["normal", "bold"]),
-  locked: z.boolean().describe("False for a new draft unless the user asks to lock. Preserve existing locks."),
+  locked: z
+    .boolean()
+    .describe(
+      "False for a new draft unless the user asks to lock. Preserve existing locks.",
+    ),
 });
 export type TextLayer = z.infer<typeof layerSchema>;
+export const imageLayerSchema = z.object({
+  id: z.string().min(1).max(80),
+  assetId: z
+    .string()
+    .min(1)
+    .max(100)
+    .describe(
+      "Saved image asset in the campaign's selected kit; never a URL or invented ID.",
+    ),
+  label: z.string().min(1).max(100),
+  role: z.enum(["character", "logo", "reference"]),
+  x: z.number().min(0).max(95),
+  y: z.number().min(0).max(95),
+  width: z.number().min(5).max(100),
+  height: z.number().min(5).max(100),
+  locked: z.boolean(),
+});
+export type ImageLayer = z.infer<typeof imageLayerSchema>;
 export const compositionSchema = z.object({
   layout: z.enum(["reaction", "split", "poster"]),
   aspect: z.enum(["square", "portrait", "landscape"]),
   background: photoSchema.nullable(),
   secondPhoto: photoSchema.nullable(),
-  backgroundLocked: z.boolean().describe("False for a new draft. Unlocking an existing photo requires user approval."),
+  backgroundLocked: z
+    .boolean()
+    .describe(
+      "False for a new draft. Unlocking an existing photo requires user approval.",
+    ),
   backgroundColor: color,
   overlay: z.number().min(0).max(0.8),
   layers: z.array(layerSchema).max(8),
   logoAssetId: z.string().max(100).nullable(),
   logoLocked: z.boolean(),
+  backgroundAssetId: z
+    .string()
+    .max(100)
+    .nullable()
+    .optional()
+    .describe(
+      "Optional saved kit image or generated asset used instead of the Pexels background.",
+    ),
+  imageLayers: z
+    .array(imageLayerSchema)
+    .max(6)
+    .optional()
+    .describe(
+      "Exact character and logo overlays. Coordinates and size are canvas percentages; keep locked layers unchanged.",
+    ),
 });
 export type Composition = z.infer<typeof compositionSchema>;
 export const briefSchema = z.object({
@@ -62,6 +106,13 @@ export const briefSchema = z.object({
   aiPolicy: z.enum(["not-established", "allowed", "restricted"]),
   requiredStrings: z.array(z.string().max(300)).max(30),
   requiredImageStrings: z.array(z.string().max(300)).max(20),
+  requiredAssetIds: z
+    .array(z.string().max(100))
+    .max(6)
+    .optional()
+    .describe(
+      "Exact kit assets that must appear in the composition, such as a mascot and co-brand logos.",
+    ),
   rules: z.array(short).max(30),
   unknowns: z.array(short).max(20),
   facts: z
@@ -75,6 +126,21 @@ export const briefSchema = z.object({
           "conflicting",
           "not-specified",
         ]),
+        evidence: z
+          .array(
+            z.object({
+              sourceId: z.string(),
+              quote: z
+                .string()
+                .min(1)
+                .max(1800)
+                .describe(
+                  "Verbatim supporting excerpt from this source. Do not paraphrase a quote.",
+                ),
+            }),
+          )
+          .max(10)
+          .optional(),
       }),
     )
     .max(30),
@@ -89,6 +155,13 @@ export const conceptSchema = z.object({
   layout: compositionSchema.shape.layout,
   setup: z.string().max(300),
   payoff: z.string().max(300),
+  factIndexes: z
+    .array(z.number().int().min(0).max(29))
+    .max(5)
+    .optional()
+    .describe(
+      "Zero-based indexes of brief facts that shape this specific joke.",
+    ),
 });
 export const campaignDataSchema = z.object({
   brief: briefSchema,
@@ -97,6 +170,12 @@ export const campaignDataSchema = z.object({
   composition: compositionSchema,
   caption: z.string().max(5000),
   altText: z.string().max(2000),
+  copyReview: z
+    .object({ caption: z.boolean(), altText: z.boolean() })
+    .optional()
+    .describe(
+      "Managed by update-campaign. False means the design changed since the copy was checked.",
+    ),
   delivery: z
     .array(z.object({ id: z.string(), text: short, confirmed: z.boolean() }))
     .max(25),
@@ -251,14 +330,19 @@ export function checkCampaign(
     detail: string,
   ) => result.push({ id, group, kind, label, detail });
   const c = data.composition;
+  const hasVisual = Boolean(
+    c.background || c.backgroundAssetId || c.imageLayers?.length,
+  );
   add(
     "photo",
     "creative",
-    c.background ? "pass" : "block",
+    hasVisual ? "pass" : "block",
     "Visual selected",
-    c.background
-      ? `Photo by ${c.background.photographer} on Pexels.`
-      : "Choose a stock photo for this composition.",
+    c.backgroundAssetId || c.imageLayers?.length
+      ? "Saved brand or character assets are composed as editable layers."
+      : c.background
+        ? `Photo by ${c.background.photographer} on Pexels.`
+        : "Choose a stock photo or a saved brand / character image.",
   );
   if (c.layout === "split")
     add(
@@ -271,6 +355,16 @@ export function checkCampaign(
         : "Choose a second photo for the comparison.",
     );
   const hasText = c.layers.some((l) => l.text.trim());
+  for (const layer of c.imageLayers ?? []) {
+    if (layer.x + layer.width > 100 || layer.y + layer.height > 100)
+      add(
+        `overflow-image-${layer.id}`,
+        "creative",
+        "block",
+        "Image leaves the canvas",
+        `Move or resize ${layer.label} before export.`,
+      );
+  }
   add(
     "text",
     "creative",
@@ -301,15 +395,32 @@ export function checkCampaign(
       );
     // The reaction header is a known white surface. Photo regions require
     // visual review; do not pretend a deterministic check can inspect them.
-    const bottom = (l.y / 100) * canvasSize(c.aspect).height + lines.length * l.fontSize * 1.18;
-    if (l.text.trim() && c.layout === "reaction" && bottom <= canvasSize(c.aspect).height * 0.25) {
-      const rgb = l.color.slice(1).match(/../g)!.map((hex) => {
-        const value = parseInt(hex, 16) / 255;
-        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-      });
+    const bottom =
+      (l.y / 100) * canvasSize(c.aspect).height +
+      lines.length * l.fontSize * 1.18;
+    if (
+      l.text.trim() &&
+      c.layout === "reaction" &&
+      bottom <= canvasSize(c.aspect).height * 0.25
+    ) {
+      const rgb = l.color
+        .slice(1)
+        .match(/../g)!
+        .map((hex) => {
+          const value = parseInt(hex, 16) / 255;
+          return value <= 0.04045
+            ? value / 12.92
+            : ((value + 0.055) / 1.055) ** 2.4;
+        });
       const luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
       if (1.05 / (luminance + 0.05) < 3)
-        add(`contrast-${l.id}`, "creative", "block", "Header text contrast", `Use a darker color for the ${l.id} layer on the white header.`);
+        add(
+          `contrast-${l.id}`,
+          "creative",
+          "block",
+          "Header text contrast",
+          `Use a darker color for the ${l.id} layer on the white header.`,
+        );
     }
   }
   add(
@@ -330,6 +441,44 @@ export function checkCampaign(
       ? "Description is included in the delivery package."
       : "Add a short image description for accessibility.",
   );
+  for (const field of ["caption", "altText"] as const) {
+    if (data.copyReview?.[field] === false)
+      add(
+        `review-${field}`,
+        "creative",
+        "block",
+        field === "caption"
+          ? "Post copy needs review"
+          : "Alt text needs review",
+        `The design or brief changed. Update ${field === "caption" ? "the post copy" : "the image description"}, or confirm it still matches this version.`,
+      );
+  }
+  const presentAssets = new Set([
+    c.logoAssetId,
+    c.backgroundAssetId,
+    ...(c.imageLayers ?? []).map((l) => l.assetId),
+  ]);
+  for (const assetId of data.brief.requiredAssetIds ?? []) {
+    add(
+      `asset-${assetId}`,
+      "rules",
+      presentAssets.has(assetId) ? "pass" : "block",
+      "Required brand / character asset",
+      presentAssets.has(assetId)
+        ? "The exact saved asset is included."
+        : "Add the required character or brand image from the selected kit.",
+    );
+  }
+  for (const [index, fact] of data.brief.facts.entries()) {
+    if (fact.status === "source-backed" && !fact.evidence?.length)
+      add(
+        `evidence-${index}`,
+        "rules",
+        "warning",
+        "Supporting excerpt missing",
+        "Attach the source excerpt so this claim can be checked directly.",
+      );
+  }
   for (const str of data.brief.requiredStrings)
     add(
       `string-${str}`,
@@ -441,7 +590,9 @@ export function wrapText(
 export function assertUnlocked(previous: Composition, next: Composition) {
   if (
     previous.backgroundLocked &&
-    (JSON.stringify(previous.background) !== JSON.stringify(next.background) ||
+    ((previous.backgroundAssetId ?? null) !==
+      (next.backgroundAssetId ?? null) ||
+      JSON.stringify(previous.background) !== JSON.stringify(next.background) ||
       JSON.stringify(previous.secondPhoto) !==
         JSON.stringify(next.secondPhoto) ||
       previous.overlay !== next.overlay ||
@@ -461,6 +612,17 @@ export function assertUnlocked(previous: Composition, next: Composition) {
     )
       throw new Error(
         `The ${old.id} layer is locked. Unlock it in a separate edit first.`,
+      );
+  }
+  for (const old of (previous.imageLayers ?? []).filter((l) => l.locked)) {
+    const layer = next.imageLayers?.find((l) => l.id === old.id);
+    if (
+      !layer ||
+      JSON.stringify({ ...old, locked: false }) !==
+        JSON.stringify({ ...layer, locked: false })
+    )
+      throw new Error(
+        `${old.label} is locked. Unlock it in a separate edit first.`,
       );
   }
 }

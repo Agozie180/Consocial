@@ -35,12 +35,29 @@ specific user instruction. Pexels is the default visual path.
    brand identity. Do not use a different campaign's rules. Preserve timezone
    uncertainty and historical/closed status. AI policy defaults to not-established.
    Keep financial/product claims attributed; no unsupported guarantees.
+   Every source-backed fact needs an evidence entry with sourceId and a verbatim
+   quote from the saved source text. Pasted text and screenshot transcriptions
+   stay user-supplied. Quotes prove traceability, not that a claim is true. People
+   can directly correct facts, deadlines, policies and rules in the Brief panel;
+   reread before revising so their corrections shape the next draft.
+   Record only explicit requirements: a hashtag required in post copy is not
+   also required inside the image. Never invent extra obligations. Keep the
+   image's joke free of administrative text unless the brief requires it.
 4. Save three different concepts: hook, setup, payoff, rationale, layout and a
    concrete stockQuery. Choose the strongest and build it proactively. Search
    Pexels with concrete situations, inspect the returned descriptions, and keep
    photo metadata intact. Never invent a photo ID or photographer. Pexels photos
    cannot substitute for an exact mascot. If a character is required, request an
    approved reference and use the brand library asset tools; flag the gap clearly.
+   Each concept should expose factIndexes (zero-based brief facts) and explain
+   in its rationale how those facts cause the joke. Prefer a specific product
+   mechanism or campaign constraint to generic office stress or token hype.
+   Test the setup/payoff: the payoff must answer or twist the setup, and the
+   photograph must supply an understandable reaction. Three concepts need
+   distinct comic premises, not three phrasings of the same joke.
+   Check the causal logic against the quote: the surprising behavior in the
+   payoff must actually follow from the mechanism. Avoid a vague "when X / me"
+   reaction if a short character line or literal misunderstanding is clearer.
 5. Keep new draft text and photo layers unlocked unless the user requests a lock.
    Use update-campaign to save a full editable composition plus caption, altText,
    selectedConceptId and remaining delivery steps. The three layouts are reaction
@@ -56,8 +73,21 @@ specific user instruction. Pexels is the default visual path.
    framework approval; do not retry or split edits to bypass it. If a requested
    background is locked, leave it intact and ask the user to unlock it. On revision_conflict reread
    and reapply intent to the latest state; do not overwrite it with your snapshot.
+   A design/brief edit marks delivery copy as needing review. Preserve manual
+   copy during the edit, then check it against the final design. Update stale
+   caption and altText, or explicitly pass reviewCopy for fields you actually
+   checked and found accurate. Do not clear review flags blindly to enable an
+   export. Alt text must describe the current images and exact visible wording.
 7. Brand library access is scoped. Choose the selected kit's exact logo via
    logoAssetId; don't draw approximations. The composition can lock the logo.
+   For mascots and co-branding, use composition.imageLayers with saved assetId,
+   label, role (character/logo/reference), x/y/width/height percentages and locked.
+   Up to six overlays render in array order under the editable text. Use exact
+   approved character and partner-logo files; never substitute stock people for
+   an identity requirement. Use brief.requiredAssetIds to track mandatory images.
+   composition.backgroundAssetId can use a saved kit image instead of the stock
+   background. All these assets must belong to the selected libraryId. Inspect
+   list-assets/get-asset and reuse approved references; no invented IDs or URLs.
 8. Re-read get-campaign after saving. Do not call a draft finished until the saved
    campaign contains the brief, three concepts, selectedConceptId, composition,
    non-empty caption and altText, and all creative checks pass. Resolve missing

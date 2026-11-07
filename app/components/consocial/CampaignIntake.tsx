@@ -254,8 +254,8 @@ export function CampaignIntake({
         <span>or drop files / paste a screenshot</span>
       </div>
       <p className="intake-hint">
-        X posts, announcements, or your own brief. PNG, JPG, WebP, PDF, Word,
-        TXT, MD · 8 MB each
+        Paste X post text or upload screenshots. Public website links can be
+        read directly. PNG, JPG, WebP, PDF, Word, TXT, MD · 8 MB each
       </p>
       {notice && (
         <p className="error-message" role="alert">
