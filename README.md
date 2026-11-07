@@ -63,8 +63,8 @@ flowchart LR
 | Agent-Native Core + Toolkit | Chat, typed shared actions, context, auth, sharing, SQL, revisions and workspace UI |
 | Gemini / AI SDK | The configured agent researches supplied evidence and calls campaign actions |
 | Pexels | Real stock search and photo attribution; no invented photos |
-| Neon + Vercel | Hosted PostgreSQL, authentication and deployment |
-| Private file storage | Local provider works in development; hosted storage connection is still required |
+| Supabase + Vercel | Hosted PostgreSQL, private object storage, and deployment; framework authentication |
+| Private file storage | Supabase private blobs for hosted attachments; local development provider for local files |
 
 ## Run locally
 

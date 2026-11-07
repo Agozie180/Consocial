@@ -1,15 +1,19 @@
 # Hosted setup
 
-Consocial is deployed at https://consocial-eight.vercel.app. The production
-database uses Neon PostgreSQL, with migrations through application migration 43.
+Consocial is deployed at https://consocial-eight.vercel.app. Production uses
+Supabase PostgreSQL and a private Supabase Storage bucket, with migrations through
+application migration 43. The production migration was verified on November 7,
+2026. The original Neon database and a local dump are retained for rollback;
+Neon billing has not been cancelled.
 Provider credentials and auth configuration belong in deployment settings or the
 framework's scoped connection vault. Never commit them.
 
-## Remaining file-storage connection
+## Private file storage
 
-The hosted deployment currently has no durable object-storage provider. Pasted
-briefs, Pexels compositions and generated image/copy downloads do not require
-uploaded-file storage. Campaign attachments and uploaded brand assets do.
+Hosted campaign attachments and uploaded brand assets use the private
+`consocial-files` bucket. Files saved on the Supabase preview remained readable
+after the production deployment. Anonymous requests return 401; a different
+account receives 403. Pasted briefs and Pexels compositions do not require uploads.
 
 Use the existing Agent-Native storage setup in Settings to connect Builder or an
 S3-compatible bucket. Prefer a connection already owned by the workspace. Keep
@@ -38,11 +42,11 @@ across deployments so saved AttachmentRefs remain readable. Follow the installed
 Core storage documentation when configuring encryption rather than inventing a
 new app-specific key format.
 
-### Supabase option for database and files
+### Supabase database and files
 
 Supabase offers a [Free plan](https://supabase.com/pricing) with usage limits for
-PostgreSQL and Storage. Confirm the current allowance in the signup dashboard;
-this is an available migration option, not the deployment's current provider.
+PostgreSQL and Storage. The Consocial project was created on that plan; confirm
+the current allowance in the provider dashboard before increasing usage.
 The installed framework requires PostgreSQL and does not accept a Turso/libSQL
 URL. Moving only campaign tables to Turso would leave the framework database
 dependency in place.

@@ -1,4 +1,45 @@
-# Verification and audit — November 6, 2026
+# Verification and audit
+
+## Supabase migration — November 7, 2026
+
+Production at https://consocial-eight.vercel.app now uses Supabase PostgreSQL
+and private Supabase object storage. The initial restore matched all 232 tables
+and 423 rows. The final comparison preserved canonical application records;
+the 24-hour SSE event queue and three scheduler/lease bookkeeping tables changed
+independently as expected. The original Neon database and local dump remain
+available for rollback. Neon billing has not been cancelled.
+
+The hosted acceptance run verified:
+
+- Sign-in, campaign list/read/update, persisted revision increments, and stale
+  edit rejection (409).
+- Valid PNG and text exports, including the exact pixels of a synthetic logo
+  uploaded to a private QA brand library.
+- Text and screenshot originals saved before redeployment, retrieved afterward
+  through campaign actions and downloads with byte-for-byte equality.
+- Anonymous campaign/file access denied (401), a second account denied (403),
+  and successful owner re-login and reread.
+
+Two configuration defects were found by extending verification beyond the first
+successful upload. Configuring only `S3_*` sent campaign files through a fallback
+that saved a 30-minute signed URL. Dedicated `AGENT_NATIVE_HOSTED_STORAGE_*`
+settings now select durable private blob handles, and the public-upload fallback
+is disabled. Missing release-migration mode also allowed startup migration work
+to time out and close a database pool used by later sign-ins. Release migrations
+are complete and `AGENT_NATIVE_RELEASE_MIGRATIONS=true` is now set.
+
+The binary download routes previously surfaced a denied read as an unhandled
+500 despite blocking the file. They now preserve typed authorization, missing
+file, temporary storage, and creative-readiness failures as handled HTTP errors.
+Five H3 response regressions cover this behavior. **469 tests in 83 files**,
+typecheck, and the production build passed. The known Windows doctor path issue
+and three reviewed warnings below remain documented; Linux CI verifies scoping.
+
+QA fixtures are private, synthetic test data. These checks did not publish a
+meme, approve creative work, or submit a contest entry. The earlier hydration
+warning and recording/submission limitations below were not re-audited here.
+
+## Earlier verification — November 6, 2026
 
 ## Reproducible checks
 
@@ -82,9 +123,10 @@ rechecked after closing the separate-unlock loophole; an unapproved HTTP unlock
 returned 409, explicit UI unlock worked, and the agent preserved locked manual
 text and post copy through a different Pexels image and actual exports.
 
-Hosted file storage has no configured durable provider yet. PostgreSQL persistence
-and public sign-in have been checked; authenticated hosted uploads and multi-user
-team review are not claimed as verified. X/Twitter retrieval is not configured.
+At the November 6 checkpoint, hosted storage was not configured and authenticated
+hosted uploads were not yet verified. The November 7 migration checks above
+supersede that storage limitation; multi-user team review remains unverified.
+X/Twitter retrieval is not configured.
 Clips recording and official submission are separate remaining steps.
 
 The deployed `/projects` bootstrap reports recoverable React error #418 before
