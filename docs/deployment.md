@@ -17,10 +17,23 @@ the bucket private when using S3/R2 for campaign originals. The framework provid
 scoped private-blob handles and encrypted AttachmentRefs; Consocial does not need
 a second upload credential form or database blob table.
 
-For a deployment-owned S3-compatible bucket, Core recognizes `S3_ENDPOINT`,
-`S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY`.
-The inherited Assets adapter also recognizes these names. A public base URL is
-optional for the private provider. Use a stable framework secret-encryption key
+For a deployment-owned private bucket shared by the app's accounts, enable
+`AGENT_NATIVE_HOSTED_STORAGE_ENABLED=true` and set
+`AGENT_NATIVE_HOSTED_STORAGE_ENDPOINT`, `AGENT_NATIVE_HOSTED_STORAGE_BUCKET`,
+`AGENT_NATIVE_HOSTED_STORAGE_REGION`, `AGENT_NATIVE_HOSTED_STORAGE_ACCESS_KEY_ID`,
+and `AGENT_NATIVE_HOSTED_STORAGE_SECRET_ACCESS_KEY` in deployment settings.
+Set `AGENT_NATIVE_PRIVATE_BLOB_PUBLIC_UPLOAD_FALLBACK=false` so a missing private
+provider fails explicitly instead of storing an expiring public-upload URL.
+
+The inherited Assets adapter separately uses `S3_ENDPOINT`, `S3_BUCKET`,
+`S3_REGION`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY`; point these at the same
+private bucket. Core's scoped credential resolver does not generally use these
+deployment credentials for authenticated hosted accounts. Configuring only the
+five `S3_*` values can therefore send campaign attachments through the encrypted
+public-upload fallback, which saves the adapter's 30-minute signed URL. Such
+attachments can initially download successfully and fail after the URL expires.
+
+Use a stable framework secret-encryption key
 across deployments so saved AttachmentRefs remain readable. Follow the installed
 Core storage documentation when configuring encryption rather than inventing a
 new app-specific key format.
@@ -34,11 +47,12 @@ The installed framework requires PostgreSQL and does not accept a Turso/libSQL
 URL. Moving only campaign tables to Turso would leave the framework database
 dependency in place.
 
-For a Supabase project, use its transaction-pooler connection as `DATABASE_URL`
-and its direct or session-pooler connection as `DATABASE_URL_UNPOOLED` for release
-migrations. The database password and storage credentials are separate. For
+This project's verified Supabase connection uses the session pooler on port 5432
+for both `DATABASE_URL` and `DATABASE_URL_UNPOOLED`. The transaction-pooler path
+on port 6543 failed the hosted signup check. The database password and storage
+credentials are separate. For
 files, create a private bucket and copy the endpoint, region and S3 access keys
-from the project's Storage settings into the five `S3_*` variables above. Retain
+from the project's Storage settings into both sets of variables above. Retain
 the full endpoint path (usually `/storage/v1/s3`). Both private campaign blobs
 and the asset adapter include that path in their signed requests. Leave the
 public base URL unset for a private bucket.
@@ -68,5 +82,10 @@ mode. Its files live in `data/campaign-files`; retain that directory together wi
 
 Run `pnpm typecheck`, `pnpm test`, `pnpm agent-native:doctor`, and `pnpm build`.
 Apply new release migrations explicitly with `pnpm migrate:production`; this
-finishing change does not add a schema migration. Vercel uses Node 24, pnpm 9 and
+finishing change does not add a schema migration. Set
+`AGENT_NATIVE_RELEASE_MIGRATIONS=true` on the deployed environments after the
+release migration succeeds. This prevents request startup from running the
+migration pipeline again; a startup migration timeout was observed closing a
+pool used by later sign-in requests on the Supabase preview.
+Vercel uses Node 24, pnpm 9 and
 the frozen lockfile. Keep any local server terminal stopped after verification.
