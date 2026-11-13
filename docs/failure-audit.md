@@ -236,17 +236,64 @@ A separate request-lifetime diagnostic confirmed Vercel already supplies the
 request's `waitUntil` hook. The unnecessary adapter, its test, and the Vercel SDK
 dependency were removed. No pool wrapper or framework patch was retained.
 
+### Gemini capacity fallback and revision replay safety
+
+A fresh hosted revision later failed after 29 seconds with persisted lifecycle
+`error:http_429`. It had already saved a different Pexels photo while preserving
+the locked manual text, so blindly replaying that model call could have repeated
+tool writes. The Google engine registry now retries one supported backup model
+only when a 429, 503 or 529 capacity stop occurs before any text, thinking, tool
+input or tool call. Empty final-content frames from the failed attempt are
+buffered so the combined stream still emits exactly one final assistant-content
+event. Once the model has emitted user-visible or tool output, the original
+failure is preserved and no fallback replay occurs.
+
+Direct protected-preview probes informed the fallback order. The supported
+same-family `gemini-3.5-flash-lite` completed a bounded prompt in 26 seconds;
+the engine default `gemini-3.8-flash` did not complete within one minute. The
+wrapper therefore keeps same-family fallback ahead of the default. Unit coverage
+uses the real AI SDK error envelope and covers 429, 503, 529, empty content,
+non-capacity errors, text/tool-call replay safety, fallback selection and
+one-time registry installation.
+
+The current audit preview then created a labelled private campaign and reached
+version 9 with three concepts, a real Pexels photo and zero creative blockers.
+Its optional title request independently exceeded Core's 10-second title limit
+and returned 502; Vercel logs confirmed `completeText timed out after 10000ms`,
+while the campaign agent stream and saved draft completed. Revision QA therefore
+validates the persisted campaign directly instead of treating optional title
+generation as the campaign result.
+
+A subsequent hosted revision passed at version 13: photo `7710167` changed to
+`7256355`, the locked manual setup stayed exact, alt text included both exact
+visible strings, creative blockers were zero, PNG and text exports downloaded,
+the studio reloaded, and a fresh authenticated context reopened the saved state.
+The exported PNG was visually inspected with both captions legible and correctly
+placed. The text package contained the preserved caption, exact alt text and
+Pexels attribution under `IMAGE CREDITS`.
+
+An additional stress revision submitted one user-authored request and no replay,
+but the model stopped after partially saving version 19: it changed to Pexels
+photo `9068398`, preserved both text layers and locks, and updated exact alt text,
+yet left `review-caption` unresolved. This was not a provider error or duplicate
+submission. After visually checking the saved photo against the preserved
+caption, one atomic `update-campaign` review advanced the private QA draft to
+version 20; a read-back proved the entire composition and both copy fields were
+unchanged and creative blockers were zero. This extra run is retained as model
+quality evidence rather than rounded up to an automatic-revision pass.
+
 ### Release status
 
 The candidate is ready for a production deployment decision. On November 13,
-the current worktree passed typecheck, the complete **524-test / 92-file** suite,
-the release build, and Linux doctor with no findings. Doctor retains three
-documented heuristic warnings; the governed clone path now checks editor access,
-generation intentionally permits private viewer drafts, and template merge is
-scoped to the caller and organization. Windows doctor still reports six false
-stale-denylist findings because that version compares native paths to a literal
-POSIX suffix; Linux confirms the protected tables are present, so the denylist
-was not weakened.
+the current worktree passed typecheck, the complete **532-test / 92-file** suite
+and the release build. The unchanged schema/configuration revision previously
+passed Linux doctor with no findings. Doctor retains three documented heuristic
+warnings; the governed clone path now checks editor access, generation
+intentionally permits private viewer drafts, and template merge is scoped to the
+caller and organization. Windows doctor still reports six false stale-denylist
+findings because that version compares native paths to a literal POSIX suffix;
+Linux confirms the protected tables are present, so the denylist was not
+weakened.
 
 The protected audit alias was also rechecked on November 13. Its page and reload
 passed stylesheet identity, hydration, and interactivity checks. The authenticated
@@ -259,5 +306,6 @@ and reload.
 Production has not received these source changes. The Preview-only sync-disable
 experiment was removed and was never applied to production. No campaign approval
 or external submission was performed. Private evidence is under ignored
-`.tmp/resume-*` reports. Cookies, provider keys, and full runtime logs must remain
-uncommitted; auth error logs can contain session tokens.
+`.tmp/resume-*` and `.tmp/recovery-fallback*` reports. Cookies, provider keys,
+and full runtime logs must remain uncommitted; auth error logs can contain session
+tokens.

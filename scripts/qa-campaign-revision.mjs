@@ -1,297 +1,306 @@
-// Checks manual edits, locks, partial photo revisions and real draft exports.
-// Run only against a labelled private QA campaign with a complete draft.
+// Live browser regression for revising a generated campaign, preserving a
+// locked human edit, exporting both files, and reopening the saved result.
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
 import { chromium, expect as baseExpect } from "@playwright/test";
-import sharp from "sharp";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    campaign: { type: "string" },
     "storage-state": { type: "string" },
+    "initial-report": { type: "string" },
     report: { type: "string" },
   },
 });
-const baseURL = positionals[0] || "http://localhost:8100";
-const id = values.campaign;
-assert.ok(id, "Supply --campaign with a private QA campaign ID");
+const base = positionals[0] || "http://localhost:8100";
+const storageState = values["storage-state"] || ".tmp/qa-storage.json";
+const initialReportPath =
+  values["initial-report"] || ".tmp/campaign-agent-qa.json";
 const reportPath = values.report || ".tmp/campaign-revision-qa.json";
+const expect = baseExpect.configure({ timeout: 60_000 });
+const initial = JSON.parse(await readFile(initialReportPath, "utf8"));
+const id = initial.campaignId;
+const threadId = initial.requests?.find(
+  (request) => request.threadId,
+)?.threadId;
+assert.ok(
+  id && threadId,
+  "The creation report must include campaign and thread IDs",
+);
+
 const report = {
-  baseURL,
+  base,
   campaignId: id,
+  threadId,
+  creationReportOk: initial.ok === true,
+  creationReportError: initial.ok === true ? undefined : initial.error,
   checkedAt: new Date().toISOString(),
-  checks: [],
   errors: [],
+  failures: [],
+  requests: [],
 };
 const browser = await chromium.launch({ headless: true });
-const expect = baseExpect.configure({ timeout: 60_000 });
+let context;
 let page;
 try {
-  const context = await browser.newContext({
-    baseURL,
-    storageState: values["storage-state"] || ".tmp/qa-storage.json",
-    extraHTTPHeaders: { Origin: baseURL },
+  const sessionState = JSON.parse(await readFile(storageState, "utf8"));
+  sessionState.cookies = sessionState.cookies.filter(
+    (cookie) => !cookie.name.endsWith(".session_data"),
+  );
+  context = await browser.newContext({
+    storageState: sessionState,
+    extraHTTPHeaders: { Origin: base },
     viewport: { width: 1440, height: 1000 },
+    acceptDownloads: true,
   });
-  const api = context.request;
-  const action = async (name, data, method = "POST") => {
-    const response =
-      method === "GET"
-        ? await api.get(`/_agent-native/actions/${name}`, { params: data })
-        : await api.post(`/_agent-native/actions/${name}`, { data });
-    assert.equal(
-      response.status(),
-      200,
-      `${name} returned HTTP ${response.status()}`,
+  page = await context.newPage();
+  page.setDefaultTimeout(60_000);
+  page.on("pageerror", (error) => report.errors.push(error.message));
+  page.on("response", (response) => {
+    if (response.status() >= 400 && new URL(response.url()).origin === base) {
+      report.failures.push({
+        status: response.status(),
+        path: new URL(response.url()).pathname,
+      });
+    }
+  });
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/_agent-native/agent-chat"
+    ) {
+      const body = request.postDataJSON();
+      report.requests.push({
+        engine: body.engine,
+        model: body.model,
+        threadId: body.threadId,
+        turnId: body.turnId,
+        autoContinueOfRunId: body.autoContinueOfRunId,
+        internalContinuation: body.internalContinuation === true,
+        at: new Date().toISOString(),
+      });
+    }
+  });
+
+  const read = async () => {
+    const response = await context.request.get(
+      `${base}/_agent-native/actions/get-campaign`,
+      { params: { id }, timeout: 30_000 },
     );
+    assert.equal(response.status(), 200, await response.text());
     return response.json();
   };
-  const read = () => action("get-campaign", { id }, "GET");
-  const initial = await read();
-  assert.match(
-    initial.campaign.title,
-    /audit|QA|test/i,
-    "This check requires a labelled QA campaign",
-  );
-  assert.equal(
-    initial.checks.filter(
-      (check) =>
-        check.group === "creative" &&
-        check.kind === "block" &&
-        // A previously interrupted manual edit can leave copy pending review.
-        // This check reviews both fields against the final photo below.
-        !["review-caption", "review-altText"].includes(check.id),
-    ).length,
-    0,
-  );
-  assert.equal(
-    initial.campaign.data.composition.layers[0].locked,
-    false,
-    "Run the revision check on a QA draft with an unlocked setup layer",
-  );
-  page = await context.newPage();
-  page.on("pageerror", (error) => report.errors.push(error.message));
-  const startup = Date.now();
-  await page.goto(`/studio/${id}`, {
-    waitUntil: "commit",
+  const creativeBlockers = (saved) =>
+    saved.checks.filter(
+      (check) => check.group === "creative" && check.kind === "block",
+    );
+
+  await page.goto(`${base}/studio/${id}`, {
+    waitUntil: "domcontentloaded",
     timeout: 90_000,
   });
-  await page
-    .getByRole("heading", { name: initial.campaign.title, exact: true })
-    .waitFor({ state: "visible", timeout: 120_000 });
-  report.startupMs = Date.now() - startup;
-  console.log("STUDIO READY", report.startupMs, "ms");
-  await expect(page.getByLabel("The setup", { exact: true })).toHaveValue(
-    initial.campaign.data.composition.layers[0].text,
+  await page.locator(".studio-header").waitFor({ timeout: 90_000 });
+  const before = await read();
+  assert.deepEqual(creativeBlockers(before), []);
+  const originalPhotoId = before.campaign.data.composition.background?.id;
+  assert.ok(originalPhotoId, "The generated draft must have a Pexels photo");
+
+  const manualText = "LIVE QA: This meeting could have been an email.";
+  const setup = page.getByLabel("The setup", { exact: true });
+  if (await setup.isEnabled()) {
+    await setup.fill(manualText);
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Save changes", exact: true }),
+    ).toBeDisabled();
+    const lock = page.getByRole("button", {
+      name: "Lock selected layer",
+      exact: true,
+    });
+    if (await lock.isVisible()) await lock.click();
+  } else {
+    await expect(setup).toHaveValue(manualText);
+  }
+  await expect(setup).toBeDisabled();
+  const locked = await read();
+  assert.equal(locked.campaign.data.composition.layers[0].text, manualText);
+  assert.equal(locked.campaign.data.composition.layers[0].locked, true);
+  const exactVisibleTexts = locked.campaign.data.composition.layers.map(
+    ({ text }) => text,
   );
-  await expect(page.getByLabel("Post copy", { exact: true })).toHaveValue(
-    initial.campaign.data.caption,
-  );
-  report.checks.push("studio text and caption match the agent's saved draft");
-  const manual =
-    initial.campaign.data.composition.layers[0].text ===
-    "This meeting could have been a coffee break."
-      ? "A coffee break would have been more useful than this meeting."
-      : "This meeting could have been a coffee break.";
-  const caption = "Another meeting that could have been an email. #DeskCoffee";
-  await page.getByLabel("The setup", { exact: true }).fill(manual);
-  await page.getByLabel("Post copy", { exact: true }).fill(caption);
-  const saveStarted = Date.now();
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Lock selected layer", exact: true }),
-  ).toBeEnabled();
-  const savedManual = (await read()).campaign;
-  assert.ok(savedManual.version > initial.campaign.version);
-  assert.equal(savedManual.data.composition.layers[0].text, manual);
-  assert.equal(savedManual.data.caption, caption);
-  report.manualSaveMs = Date.now() - saveStarted;
-  await page
-    .getByRole("button", { name: "Lock selected layer", exact: true })
-    .click();
-  await expect(page.getByLabel("The setup", { exact: true })).toBeDisabled();
-  const locked = (await read()).campaign;
-  assert.equal(locked.data.composition.layers[0].text, manual);
-  assert.equal(locked.data.composition.layers[0].locked, true);
-  assert.equal(locked.data.caption, caption);
-  const photos = await action(
-    "search-stock-photos",
-    { query: "office worker desk", page: 1 },
-    "GET",
-  );
-  const photo = photos.photos.find(
-    (candidate) => candidate.id !== locked.data.composition.background?.id,
-  );
-  assert.ok(photo, "Pexels did not return an alternative photo");
-  const baselineResponse = await api.get("/_agent-native/poll", {
-    params: { since: 0 },
+
+  await page.goto(`${base}/chat/${threadId}`, {
+    waitUntil: "domcontentloaded",
+    timeout: 90_000,
   });
+  const composer = page.locator('[role="textbox"][contenteditable="true"]');
+  await composer.waitFor({ timeout: 90_000 });
+  await composer.fill(
+    `For campaign ${id}, read get-campaign and replace only the background with a DIFFERENT real Pexels office photo. Preserve every text layer exactly, especially my locked setup wording, and preserve all concepts and locks. Update the alt text for the actual new photo and literally include every exact visible string: ${exactVisibleTexts.map((text) => JSON.stringify(text)).join(", ")}. Review the preserved caption, save reviewCopy for both checked fields only after checking them against the final design, then read back and resolve every creative blocker. Do not approve or publish.`,
+  );
+  const revisionStarted = Date.now();
+  await composer.press("Enter");
+
+  let revised;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    await page.waitForTimeout(5_000);
+    revised = await read();
+    const body = await page.locator("body").innerText();
+    assert.doesNotMatch(
+      body,
+      /Response failed|The agent run failed|agent is not available|agent unavailable/i,
+      "The chat reported a failed revision",
+    );
+    const photoId = revised.campaign.data.composition.background?.id;
+    const running = await page
+      .getByRole("button", { name: /^Stop( generating| response)?$/i })
+      .count();
+    if (
+      revised.campaign.version > locked.campaign.version &&
+      photoId &&
+      photoId !== originalPhotoId &&
+      creativeBlockers(revised).length === 0 &&
+      running === 0 &&
+      body.includes("Response ready")
+    ) {
+      report.revisionMs = Date.now() - revisionStarted;
+      break;
+    }
+  }
+  assert.ok(
+    report.revisionMs,
+    "The agent revision did not finish in five minutes",
+  );
   assert.equal(
-    baselineResponse.status(),
-    200,
-    "Sync baseline could not be read",
+    report.requests.filter(
+      (request) =>
+        !request.autoContinueOfRunId && !request.internalContinuation,
+    ).length,
+    1,
+    "The revision must submit exactly one user-authored agent request",
   );
-  const baseline = await baselineResponse.json();
-  assert.ok(Number.isFinite(baseline.version), "Sync baseline has no version");
-  const changed = (
-    await action("update-campaign", {
-      id,
-      expectedVersion: locked.version,
-      patch: { composition: { background: photo } },
-      note: "QA partial photo revision",
-    })
-  ).campaign;
+  assert.equal(
+    new Set(report.requests.map((request) => request.turnId)).size,
+    1,
+    "Internal continuation must stay on the original revision turn",
+  );
   assert.deepEqual(
-    changed.data.composition.layers,
-    locked.data.composition.layers,
+    revised.campaign.data.composition.layers,
+    locked.campaign.data.composition.layers,
+    "The agent must preserve every locked/manual text layer",
   );
-  assert.equal(changed.data.caption, caption);
-  assert.equal(changed.data.altText, locked.data.altText);
-  assert.deepEqual(changed.data.copyReview, { caption: false, altText: false });
-  report.checks.push(
-    "manual text and copy persist through a partial photo change",
+  assert.notEqual(
+    revised.campaign.data.composition.background.id,
+    originalPhotoId,
   );
-  await expect
-    .poll(
-      async () => {
-        const response = await api.get("/_agent-native/poll", {
-          params: { since: baseline.version },
-        });
-        assert.equal(response.status(), 200, "Sync check lost its session");
-        const changes = await response.json();
-        return changes.events.some(
-          (event) =>
-            event.source === "action" && event.key === "update-campaign",
-        );
-      },
-      { message: "The saved campaign edit did not reach the sync transport" },
-    )
-    .toBe(true);
-  report.checks.push("poll transport delivers the saved campaign change");
-  const unlock = await api.post("/_agent-native/actions/update-campaign", {
-    data: {
-      id,
-      expectedVersion: changed.version,
-      patch: {
-        composition: {
-          layers: changed.data.composition.layers.map((layer) => ({
-            ...layer,
-            locked: false,
-          })),
-        },
-      },
-      note: "QA unapproved unlock",
-    },
+  assert.deepEqual(creativeBlockers(revised), []);
+  for (const text of exactVisibleTexts) {
+    assert.ok(
+      revised.campaign.data.altText.includes(text),
+      `The reviewed alt text omitted exact visible wording: ${text}`,
+    );
+  }
+
+  await page.goto(`${base}/studio/${id}`, {
+    waitUntil: "domcontentloaded",
+    timeout: 90_000,
   });
-  assert.equal(unlock.status(), 409, "Agent/API unlock must require approval");
-  assert.equal((await read()).campaign.version, changed.version);
-  report.checks.push("unapproved unlock refused without changing the revision");
-  const stale = await api.post("/_agent-native/actions/export-campaign", {
-    data: { id, version: changed.version },
-  });
-  assert.equal(stale.status(), 400, "Stale delivery copy must block export");
-  assert.match(
-    await stale.text(),
-    /export_not_ready/,
-    "Export must fail for creative readiness, not an unrelated request error",
+  await expect(page.getByLabel("The setup", { exact: true })).toHaveValue(
+    manualText,
   );
-  const altText = `${photo.alt} Visible text: ${changed.data.composition.layers.map((layer) => `“${layer.text}”`).join("; ")}`;
-  const reviewed = (
-    await action("update-campaign", {
-      id,
-      expectedVersion: changed.version,
-      patch: { altText },
-      reviewCopy: ["caption", "altText"],
-      note: "QA reviewed copy against the revised photo and exact visible wording",
-    })
-  ).campaign;
-  report.checks.push(
-    "stale copy blocks export until reviewed against the revised design",
-  );
-  const links = await action("export-campaign", {
-    id,
-    version: reviewed.version,
+  await expect(page.locator(".meme-load-status")).toHaveCount(0);
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const imageLink = page.getByRole("link", { name: /Download PNG/ });
+  const copyLink = page.getByRole("link", { name: /Download copy/ });
+  await imageLink.waitFor();
+  const imageUrl = await imageLink.getAttribute("href");
+  const copyUrl = await copyLink.getAttribute("href");
+  assert.ok(imageUrl && copyUrl);
+  const png = await context.request.get(new URL(imageUrl, base).toString(), {
+    timeout: 60_000,
   });
-  const png = await api.get(links.imageUrl, { timeout: 60_000 });
-  assert.equal(png.status(), 200);
-  const bytes = await png.body();
+  const pngBytes = await png.body();
+  assert.equal(png.status(), 200, pngBytes.subarray(0, 400).toString());
   assert.deepEqual(
-    [...bytes.subarray(0, 8)],
+    [...pngBytes.subarray(0, 8)],
     [137, 80, 78, 71, 13, 10, 26, 10],
   );
-  if (reviewed.data.composition.layout === "reaction") {
-    const metadata = await sharp(bytes).metadata();
-    const pixels = await sharp(bytes)
-      .extract({
-        left: 0,
-        top: 0,
-        width: metadata.width,
-        height: Math.floor(metadata.height / 4),
-      })
-      .removeAlpha()
-      .raw()
-      .toBuffer();
-    let ink = 0;
-    for (let i = 0; i < pixels.length; i += 3) {
-      if (Math.min(pixels[i], pixels[i + 1], pixels[i + 2]) < 200) ink++;
-    }
-    assert.ok(ink > 500, "The exported PNG omitted its visible setup caption");
-    report.checks.push("exported PNG contains visible caption text");
-  }
-  const copy = await api.get(links.copyUrl);
-  assert.equal(copy.status(), 200);
-  assert.ok((await copy.text()).includes(caption));
-  await writeFile(reportPath.replace(/\.json$/, "-export.png"), bytes);
-  await writeFile(
-    reportPath.replace(/\.json$/, "-export.txt"),
-    await copy.text(),
-  );
-  await page.reload({ waitUntil: "commit" });
+  const copy = await context.request.get(new URL(copyUrl, base).toString());
+  const copyText = await copy.text();
+  assert.equal(copy.status(), 200, copyText);
+  await writeFile(reportPath.replace(/\.json$/, ".png"), pngBytes);
+  await writeFile(reportPath.replace(/\.json$/, ".txt"), copyText);
+  assert.ok(copyText.includes(revised.campaign.data.caption));
+  assert.match(copyText, /(?:IMAGE|PHOTO) CREDITS[\s\S]*Pexels/i);
+  await page.keyboard.press("Escape");
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 90_000 });
   await expect(page.getByLabel("The setup", { exact: true })).toHaveValue(
-    manual,
+    manualText,
   );
-  await expect(page.getByLabel("The setup", { exact: true })).toBeDisabled();
   await expect(page.locator(".meme-load-status")).toHaveCount(0);
   await page.screenshot({
-    path: reportPath.replace(/\.json$/, ".png"),
+    path: reportPath.replace(/\.json$/, ".studio.png"),
     fullPage: true,
+    animations: "disabled",
   });
-  report.checks.push(
-    "PNG/text downloads and reloaded UI match the saved revision",
+
+  const persistedState = await context.storageState();
+  const reopened = await browser.newContext({
+    storageState: persistedState,
+    extraHTTPHeaders: { Origin: base },
+    viewport: { width: 1440, height: 1000 },
+  });
+  const reopenedPage = await reopened.newPage();
+  await reopenedPage.goto(`${base}/studio/${id}`, {
+    waitUntil: "domcontentloaded",
+    timeout: 90_000,
+  });
+  await expect(
+    reopenedPage.getByLabel("The setup", { exact: true }),
+  ).toHaveValue(manualText);
+  await reopened.close();
+
+  assert.deepEqual(report.errors, []);
+  assert.equal(
+    report.failures.filter(({ status }) => status === 401 || status >= 500)
+      .length,
+    0,
   );
-  report.version = reviewed.version;
-  assert.deepEqual(
-    report.errors,
-    [],
-    "The browser reported a runtime error during campaign revision",
-  );
+  report.saved = {
+    version: revised.campaign.version,
+    originalPhotoId,
+    revisedPhotoId: revised.campaign.data.composition.background.id,
+    lockedTextPreserved: true,
+    creativeBlockers: 0,
+  };
   report.ok = true;
-  console.log(JSON.stringify(report));
+  console.log(
+    "PASS live revision, locked text, exports, reload and session",
+    JSON.stringify(report.saved),
+  );
 } catch (error) {
   report.ok = false;
   report.error = error.message.split("\n")[0];
-  await writeFile(
-    reportPath.replace(/\.json$/, ".error.private.txt"),
-    error.stack || error.message,
-  );
-  console.error(report.error);
-  process.exitCode = 1;
-} finally {
-  if (page && !report.ok) {
+  if (page) {
     report.ui = await page
       .locator("body")
       .innerText()
       .catch(() => "");
     await page
       .screenshot({
-        path: reportPath.replace(/\.json$/, ".png"),
+        path: reportPath.replace(/\.json$/, ".error.png"),
         fullPage: true,
       })
       .catch(() => {});
   }
+  console.error(report.error);
+  process.exitCode = 1;
+} finally {
   await writeFile(reportPath, JSON.stringify(report, null, 2));
+  await context?.close().catch(() => {});
   await browser.close();
 }

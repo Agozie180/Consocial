@@ -65,6 +65,22 @@ optional five-minute cache; a one-time removal can be undone by `Set-Cookie`.
 It exercises sustained concurrent and batched reads and reconnection after the
 serverless SQL connection's 20-second idle timeout.
 
+Keep Vercel **Fluid compute disabled** for this project. Core 0.223.0 fixes the
+serverless PostgreSQL pool maximum at one connection, while Fluid can execute
+many authenticated requests concurrently inside one warm process. In live
+campaign generation that combination queued Better Auth, application-state and
+agent-run reads behind the same connection until they hit the 20-second timeout.
+Standard request isolation passed the creation, revision, export and sustained
+session checks. Apply the project setting before deploying:
+
+```sh
+vercel project update consocial --fluid-compute off --yes --scope agozie180s-projects
+```
+
+Do not replace this hosting boundary with per-request SQL health probes: those
+probes also compete for the one connection and made the concurrent page-load
+burst less reliable.
+
 An earlier failure-audit preview explicitly tested
 `AGENT_NATIVE_SYNC_EVENTS_DISABLE=1` in Vercel's **Preview** environment. Core
 0.223.0's built-in fallback avoided detached `sync_events` writes and used
