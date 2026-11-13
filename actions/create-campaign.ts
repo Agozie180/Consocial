@@ -106,6 +106,6 @@ export default defineAction({
         createdAt: now,
       });
     });
-    return campaignResult(id);
+    return campaignResult(id, { sourceText: "excerpt" });
   },
 });

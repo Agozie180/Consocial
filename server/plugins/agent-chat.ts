@@ -24,6 +24,7 @@ configureConsocialEngine(process.env.OPENAI_API_MODE);
 const INITIAL_TOOL_NAMES = [
   "create-campaign",
   "get-campaign",
+  "read-campaign-source",
   "list-campaigns",
   "update-campaign",
   "import-campaign-source",

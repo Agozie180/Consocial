@@ -223,6 +223,8 @@ export const sourceSchema = z.object({
   retrievedAt: z.string(),
   note: z.string(),
   links: z.array(z.string()),
+  textLength: z.number().int().nonnegative().optional(),
+  textTruncated: z.boolean().optional(),
   attachment: attachmentInfoSchema.nullable().optional(),
 });
 export type Source = z.infer<typeof sourceSchema>;
@@ -363,6 +365,91 @@ export function checkCampaign(
       ? "Three concepts are saved."
       : "Save three distinct concepts for this brief.",
   );
+  if (!data.sample) {
+    add(
+      "brief-facts",
+      "creative",
+      data.brief.facts.length ? "pass" : "block",
+      "Brief mechanisms",
+      data.brief.facts.length
+        ? "The creative work is grounded in explicit brief facts."
+        : "Extract at least one source-attributed fact or constraint before ideating.",
+    );
+    const unlinkedFacts = data.brief.facts.filter(
+      (fact) => fact.sourceIds.length === 0,
+    );
+    if (unlinkedFacts.length)
+      add(
+        "fact-sources",
+        "creative",
+        "block",
+        "Fact provenance",
+        "Link every brief fact to the saved source it came from.",
+      );
+    for (const concept of data.concepts) {
+      const fieldsReady = [
+        concept.title,
+        concept.hook,
+        concept.stockQuery,
+        concept.setup,
+        concept.payoff,
+      ].every((value) => value.trim().length > 0);
+      const rationaleReady = concept.rationale.trim().length >= 80;
+      const premiseReady =
+        normalizeCreativeText(concept.setup) !==
+        normalizeCreativeText(concept.payoff);
+      add(
+        `concept-quality-${concept.id}`,
+        "creative",
+        fieldsReady && rationaleReady && premiseReady ? "pass" : "block",
+        `${concept.title || "Untitled concept"} reasoning`,
+        fieldsReady && rationaleReady && premiseReady
+          ? "The setup, turn, rationale, and visual search are explicit."
+          : "Give this concept a specific setup, a different payoff, a concrete stock query, and a rationale of at least 80 characters explaining why the joke follows from the brief.",
+      );
+      const factIndexes = concept.factIndexes ?? [];
+      add(
+        `concept-facts-${concept.id}`,
+        "creative",
+        factIndexes.length > 0 ? "pass" : "block",
+        `${concept.title || "Untitled concept"} evidence link`,
+        factIndexes.length > 0
+          ? "The concept identifies the brief facts that cause its joke."
+          : "Link this concept to at least one relevant brief fact with factIndexes.",
+      );
+      const linkedFactText = factIndexes
+        .map((index) => data.brief.facts[index]?.text ?? "")
+        .join(" ");
+      if (
+        linkedFactText &&
+        !hasMeaningfulOverlap(
+          linkedFactText,
+          `${concept.hook} ${concept.rationale} ${concept.setup} ${concept.payoff}`,
+        )
+      )
+        add(
+          `concept-relevance-${concept.id}`,
+          "creative",
+          "warning",
+          `${concept.title || "Untitled concept"} relevance`,
+          "The cited fact and the joke share no clear concrete terms. Review whether the fact actually causes this premise.",
+        );
+    }
+    for (let left = 0; left < data.concepts.length; left += 1) {
+      for (let right = left + 1; right < data.concepts.length; right += 1) {
+        const a = data.concepts[left];
+        const b = data.concepts[right];
+        if (conceptSimilarity(a, b) >= 0.78)
+          add(
+            `concept-distinct-${a.id}-${b.id}`,
+            "creative",
+            "block",
+            "Concepts repeat the same joke",
+            `Rewrite “${a.title}” or “${b.title}” with a different comic premise, not a paraphrase.`,
+          );
+      }
+    }
+  }
   const hasSelectedConcept = data.concepts.some(
     (concept) => concept.id === data.selectedConceptId,
   );
@@ -375,6 +462,49 @@ export function checkCampaign(
       ? "A concept is selected for this design."
       : "Select one of the saved concepts for this design.",
   );
+  const selectedConcept = data.concepts.find(
+    (concept) => concept.id === data.selectedConceptId,
+  );
+  if (selectedConcept && !data.sample) {
+    add(
+      "selected-layout",
+      "creative",
+      selectedConcept.layout === c.layout ? "pass" : "block",
+      "Selected concept layout",
+      selectedConcept.layout === c.layout
+        ? "The canvas uses the selected concept's layout."
+        : "Change the canvas layout or selected concept so they describe the same design.",
+    );
+    const visibleText = c.layers.map((layer) =>
+      normalizeCreativeText(layer.text),
+    );
+    const setupVisible = visibleText.includes(
+      normalizeCreativeText(selectedConcept.setup),
+    );
+    const payoffVisible = visibleText.includes(
+      normalizeCreativeText(selectedConcept.payoff),
+    );
+    add(
+      "selected-copy",
+      "creative",
+      setupVisible && payoffVisible ? "pass" : "block",
+      "Selected concept on canvas",
+      setupVisible && payoffVisible
+        ? "The editable layers contain the selected setup and payoff."
+        : "Update the selected concept or canvas so the saved setup and payoff exactly match the visible wording.",
+    );
+    if (
+      c.background &&
+      !hasMeaningfulOverlap(selectedConcept.stockQuery, c.background.alt)
+    )
+      add(
+        "photo-fit",
+        "creative",
+        "warning",
+        "Photo supports the joke",
+        "The selected photo description does not clearly overlap the concept's visual query. Confirm that its subject and reaction carry the setup/payoff.",
+      );
+  }
   const hasVisual = Boolean(
     c.background || c.backgroundAssetId || c.imageLayers?.length,
   );
@@ -486,6 +616,20 @@ export function checkCampaign(
       ? "Description is included in the delivery package."
       : "Add a short image description for accessibility.",
   );
+  const normalizedAlt = normalizeCreativeText(data.altText);
+  const missingVisibleText = c.layers
+    .filter((layer) => layer.text.trim())
+    .filter(
+      (layer) => !normalizedAlt.includes(normalizeCreativeText(layer.text)),
+    );
+  if (data.altText.trim() && missingVisibleText.length)
+    add(
+      "alt-visible-text",
+      "creative",
+      "block",
+      "Alt text matches visible wording",
+      `Include the exact visible wording from: ${missingVisibleText.map((layer) => layer.id).join(", ")}.`,
+    );
   for (const field of ["caption", "altText"] as const) {
     if (data.copyReview?.[field] === false)
       add(
@@ -598,6 +742,75 @@ export function checkCampaign(
         : "Still to do outside Consocial.",
     );
   return result;
+}
+
+const CREATIVE_STOP_WORDS = new Set([
+  "about",
+  "after",
+  "again",
+  "also",
+  "and",
+  "are",
+  "because",
+  "before",
+  "brief",
+  "but",
+  "for",
+  "from",
+  "have",
+  "into",
+  "joke",
+  "meme",
+  "that",
+  "the",
+  "their",
+  "this",
+  "through",
+  "when",
+  "with",
+  "your",
+]);
+
+function normalizeCreativeText(text: string) {
+  return text
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function creativeTokens(text: string) {
+  return new Set(
+    normalizeCreativeText(text)
+      .split(" ")
+      .filter(
+        (token) => token.length >= 3 && !CREATIVE_STOP_WORDS.has(token),
+      ),
+  );
+}
+
+function hasMeaningfulOverlap(left: string, right: string) {
+  const leftTokens = creativeTokens(left);
+  const rightTokens = creativeTokens(right);
+  return [...leftTokens].some((token) => rightTokens.has(token));
+}
+
+function conceptSimilarity(
+  left: CampaignData["concepts"][number],
+  right: CampaignData["concepts"][number],
+) {
+  const leftTokens = creativeTokens(
+    `${left.hook} ${left.setup} ${left.payoff}`,
+  );
+  const rightTokens = creativeTokens(
+    `${right.hook} ${right.setup} ${right.payoff}`,
+  );
+  if (!leftTokens.size || !rightTokens.size) return 0;
+  const intersection = [...leftTokens].filter((token) =>
+    rightTokens.has(token),
+  ).length;
+  const union = new Set([...leftTokens, ...rightTokens]).size;
+  return intersection / union;
 }
 
 // Shared by SVG preview and raster export, so line wrapping is identical.

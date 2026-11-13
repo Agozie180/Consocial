@@ -44,6 +44,8 @@ beforeEach(async () => {
   state.data.composition.layers = [
     { ...state.data.composition.layers[0], text: "Two exact images" },
   ];
+  state.data.altText =
+    "Two exact images. A red character and blue partner mark appear side by side.";
   state.data.composition.imageLayers = [
     {
       id: "left",

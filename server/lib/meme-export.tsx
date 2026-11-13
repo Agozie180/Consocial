@@ -44,7 +44,7 @@ export function assertCreativeReady(
   mode: Campaign["mode"],
 ) {
   const problems = checkCampaign(data, mode).filter(
-    (check) => check.group === "creative" && check.kind === "block",
+    (check) => check.kind === "block",
   );
   if (problems.length)
     studioErrors.noWrite(

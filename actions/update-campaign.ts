@@ -17,7 +17,7 @@ import {
 } from "../shared/consocial.js";
 export default defineAction({
   description:
-    "Patch a campaign's brief, three concepts, composition, copy, delivery, or brand kit. Requires current expectedVersion; preserves omitted fields and locked layers. Every edit creates an immutable revision. Partial saves are allowed; a finished draft must include caption and altText and pass all creative checks. Read get-campaign after saving to verify completion.",
+    "Patch a campaign's brief, three evidence-linked concepts, composition, copy, delivery, or brand kit. Requires current expectedVersion; preserves omitted fields and locked layers. Every edit creates an immutable revision. Partial saves are allowed; a finished draft must have distinct concepts, a selected concept matching the canvas, exact visible wording in alt text, and no blocking creative or rules checks. Read get-campaign after saving to verify completion.",
   schema: z.object({
     id: z.string().describe("Campaign ID"),
     expectedVersion: z

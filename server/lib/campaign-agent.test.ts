@@ -51,6 +51,24 @@ describe("creative completion guard", () => {
     read.mockResolvedValue({ campaign: { version: 5 }, checks: [] });
     expect(await guardCampaignCompletion(context())).toBeUndefined();
   });
+  it("does not call a contest-ready draft complete while a rules blocker remains", async () => {
+    read.mockResolvedValue({
+      campaign: { version: 6 },
+      checks: [
+        {
+          id: "string-#ContestTag",
+          group: "rules",
+          kind: "block",
+          detail: "Add #ContestTag to the post copy.",
+        },
+      ],
+    });
+    const result = await guardCampaignCompletion(context());
+    expect(result).toMatchObject({
+      fallbackMessage: expect.stringContaining("Add #ContestTag"),
+      clearAllText: true,
+    });
+  });
   it("does not force a draft completion after a small requested revision", async () => {
     const request = context();
     request.requestText = "Make this line shorter.";

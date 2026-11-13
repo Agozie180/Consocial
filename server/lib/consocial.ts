@@ -18,6 +18,7 @@ import { canReadDraftAsset, resolveDraftReadScope } from "./library-access.js";
 export const studioErrors = defineActionErrors(
   "not_authenticated",
   "campaign_not_found",
+  "source_not_found",
   "revision_conflict",
   "locked_layer",
   "invalid_reference",
@@ -43,7 +44,10 @@ export async function requireCampaign(
     });
   return campaignSchema.parse(row);
 }
-export async function campaignResult(id: string) {
+export async function campaignResult(
+  id: string,
+  options: { sourceText?: "full" | "excerpt"; excerptChars?: number } = {},
+) {
   const campaign = await requireCampaign(id);
   const [sources, revisions] = await Promise.all([
     getDb()
@@ -61,9 +65,21 @@ export async function campaignResult(id: string) {
       .orderBy(desc(schema.campaignRevisions.version))
       .limit(50),
   ]);
+  const sourceText = options.sourceText ?? "full";
+  const excerptChars = options.excerptChars ?? 1800;
   return {
     campaign,
-    sources: sources.map((source) => sourceSchema.parse(source)),
+    sources: sources.map((source) => {
+      const parsed = sourceSchema.parse(source);
+      if (sourceText === "full" || parsed.text.length <= excerptChars)
+        return parsed;
+      return sourceSchema.parse({
+        ...parsed,
+        text: parsed.text.slice(0, excerptChars),
+        textLength: parsed.text.length,
+        textTruncated: true,
+      });
+    }),
     revisions,
     checks: checkCampaign(campaign.data, campaign.mode),
   };
@@ -200,5 +216,5 @@ export async function saveCampaignRevision(
       createdAt: now,
     });
   });
-  return campaignResult(id);
+  return campaignResult(id, { sourceText: "excerpt" });
 }

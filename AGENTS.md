@@ -9,7 +9,7 @@ uploads and optional generation support; Consocial campaign actions take priorit
 | Primary actions | Purpose |
 | --- | --- |
 | `create-campaign`, `list-campaigns`, `get-campaign` | Private campaigns, full evidence and current revision |
-| `import-campaign-source` | Bounded source reads or explicitly user-supplied evidence |
+| `import-campaign-source`, `read-campaign-source` | Bounded retrieval plus complete reads of saved source text |
 | `read-campaign-attachment` | Open a saved screenshot for vision or read document text, with campaign access checks |
 | `search-stock-photos` | Real Pexels stock photography and attribution |
 | `update-campaign` | Save brief, concepts, layers, copy and delivery with expectedVersion |
@@ -22,6 +22,8 @@ Studio navigation is `{ view: "studio", campaignId }`; selection contains layerI
 revision and unsavedEdits. Read current campaign state before editing, preserve
 manual edits and locks, and verify the persisted result afterward. Never claim
 fresh research, approval, a contest entry, or successful publishing from a draft.
+`get-campaign` returns bounded source excerpts for agent work; use
+`read-campaign-source` before relying on a truncated source.
 
 Source-backed facts require verbatim `evidence` excerpts; pasted and screenshot
 evidence stays user-supplied. Link concepts to relevant brief `factIndexes` and

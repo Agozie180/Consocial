@@ -50,6 +50,6 @@ export default defineAction({
         "revision_conflict",
         { statusCode: 409 },
       );
-    return campaignResult(id);
+    return campaignResult(id, { sourceText: "excerpt" });
   },
 });

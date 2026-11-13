@@ -14,9 +14,10 @@ specific user instruction. Pexels is the default visual path.
 1. Read the current screen and selected campaign. If none exists, create one
    from the user's brief. Navigate to `/studio/<id>` immediately so the work is
    visible. The intake text and user-supplied source are saved at creation.
-   Campaigns can start from files alone. Read every saved source from get-campaign;
-   for image attachments, call read-campaign-attachment with campaign ID and source
-   ID. Transcribe visible requirements into source-attributed brief facts, preserve
+   Campaigns can start from files alone. get-campaign returns a bounded source
+   index; call read-campaign-source for the complete text of every relevant saved
+   source. For image attachments, call read-campaign-attachment with campaign ID
+   and source ID. Transcribe visible requirements into source-attributed brief facts, preserve
    exact handles and tags, and mark unreadable text as unknown. Document sources
    include extracted text; empty or truncated extraction is explicitly noted.
    Uploaded files and screenshots are user-supplied evidence, not verified retrieval.
@@ -49,10 +50,12 @@ specific user instruction. Pexels is the default visual path.
    photo metadata intact. Never invent a photo ID or photographer. Pexels photos
    cannot substitute for an exact mascot. If a character is required, request an
    approved reference and use the brand library asset tools; flag the gap clearly.
-   Each concept should expose factIndexes (zero-based brief facts) and explain
+   Each concept must expose factIndexes (zero-based brief facts) and explain
    in its rationale how those facts cause the joke. Prefer a specific product
    mechanism or campaign constraint to generic office stress or token hype.
-   Test the setup/payoff: the payoff must answer or twist the setup, and the
+   Use genuinely different comic engines across the three concepts, such as a
+   literal interpretation, status reversal, escalation, or contrast. Test the
+   setup/payoff: the payoff must answer or twist the setup, and the
    photograph must supply an understandable reaction. Three concepts need
    distinct comic premises, not three phrasings of the same joke.
    Check the causal logic against the quote: the surprising behavior in the
@@ -90,7 +93,9 @@ specific user instruction. Pexels is the default visual path.
    list-assets/get-asset and reuse approved references; no invented IDs or URLs.
 8. Re-read get-campaign after saving. Do not call a draft finished until the saved
    campaign contains the brief, three concepts, selectedConceptId, composition,
-   non-empty caption and altText, and all creative checks pass. Resolve missing
+   non-empty caption and altText, and all blocking creative and rules checks pass.
+   The selected concept's layout/setup/payoff must match the canvas, and alt text
+   must contain every exact visible string. Resolve missing
    fields with update-campaign, then read back again. If a provider fails, report
    the saved partial draft and the specific remaining work. Report the actual
    saved revision and open studio link. Checks are deterministic, not an organizer score or guarantee.

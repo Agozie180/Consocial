@@ -41,7 +41,7 @@ export default defineAction({
     const nav = navigation as any;
     if (nav?.campaignId) {
       const { campaign, checks, sources } = await getCampaign.run(
-        { id: nav.campaignId },
+        { id: nav.campaignId, sourceText: "excerpt" },
         ctx,
       );
       screen.campaign = {
@@ -67,7 +67,7 @@ export default defineAction({
         sourceCount: sources.length,
         sourcesTruncated: sources.length > 6,
         sourceReading:
-          "Use get-campaign for complete saved text. Only uploaded files have an attachment; pasted text is already readable evidence.",
+          "Use read-campaign-source for the complete text of each relevant saved source. Only uploaded files have an attachment; pasted text is already readable evidence.",
         sources: sources
           .slice(0, 6)
           .map(({ id, title, status, text, url, attachment }) => ({

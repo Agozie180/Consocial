@@ -69,7 +69,10 @@ export function meta() {
 }
 export default function StudioRoute() {
   const { id } = useParams();
-  const query = useActionQuery("get-campaign", { id: id! });
+  const query = useActionQuery("get-campaign", {
+    id: id!,
+    sourceText: "full",
+  });
   if (query.isLoading)
     return <div className="studio-loading">Opening your studio…</div>;
   if (query.error)
@@ -89,11 +92,15 @@ function Studio({ result }: { result: Result }) {
   const campaign = result.campaign;
   const queryClient = useQueryClient();
   async function acceptResult(saved: Result) {
-    const queryKey = ["action", "get-campaign", { id: campaign.id }];
+    const queryKey = [
+      "action",
+      "get-campaign",
+      { id: campaign.id, sourceText: "full" },
+    ];
     // Use the mutation's committed snapshot immediately. A refetch started by
     // the previous edit must not make a fast follow-up use an older version.
     await queryClient.cancelQueries({ queryKey, exact: true });
-    queryClient.setQueryData(queryKey, saved);
+    queryClient.setQueryData(queryKey, { ...saved, sources: result.sources });
   }
   const [draft, setDraft] = useState<CampaignData>(campaign.data),
     [baseVersion, setBaseVersion] = useState(campaign.version),

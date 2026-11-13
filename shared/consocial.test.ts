@@ -10,6 +10,24 @@ import {
 } from "./consocial.js";
 
 describe("Consocial brief and composition safeguards", () => {
+  function groundedDraft() {
+    const data = exampleData("brand");
+    data.sample = false;
+    data.brief.facts = [
+      {
+        text: "The campaign asks for dry office humor about early meetings.",
+        sourceIds: ["brief-source"],
+        status: "user-supplied",
+      },
+    ];
+    data.concepts = data.concepts.map((concept) => ({
+      ...concept,
+      rationale: `${concept.rationale} The cited early-meeting constraint directly creates this specific comic turn and keeps the premise tied to the assignment.`,
+      factIndexes: [0],
+    }));
+    return data;
+  }
+
   it("does not call a picture with copy complete when its brief and concepts are missing", () => {
     const data = exampleData("brand");
     data.brief.summary = "";
@@ -54,10 +72,53 @@ describe("Consocial brief and composition safeguards", () => {
         .map((c) => c.id),
     ).toEqual(expect.arrayContaining(["caption", "alt"]));
     data.caption = "The coffee that outlasted the meeting.";
-    data.altText = "A worker holds a mug beside a laptop.";
+    data.altText = `A worker holds a mug beside a laptop. Visible text: ${data.composition.layers[0].text} ${data.composition.layers[1].text}`;
     expect(
       checkCampaign(data, "brand").filter((c) => c.kind === "block"),
     ).toEqual([]);
+  });
+  it("blocks a filled but ungrounded draft and repeated concepts", () => {
+    const data = groundedDraft();
+    data.brief.facts = [];
+    data.concepts[1] = {
+      ...data.concepts[0],
+      id: "duplicate",
+      title: "Same joke again",
+      factIndexes: [],
+    };
+    const blockers = checkCampaign(data, "brand")
+      .filter((check) => check.kind === "block")
+      .map((check) => check.id);
+    expect(blockers).toEqual(
+      expect.arrayContaining([
+        "brief-facts",
+        "concept-facts-duplicate",
+        "concept-distinct-reaction-duplicate",
+      ]),
+    );
+  });
+  it("requires the selected concept, canvas, and alt text to describe one design", () => {
+    const data = groundedDraft();
+    data.composition.layout = "poster";
+    data.composition.layers[1].text = "A different punchline";
+    data.altText = "A frustrated worker at a desk.";
+    const blockers = checkCampaign(data, "brand")
+      .filter((check) => check.kind === "block")
+      .map((check) => check.id);
+    expect(blockers).toEqual(
+      expect.arrayContaining([
+        "selected-layout",
+        "selected-copy",
+        "alt-visible-text",
+      ]),
+    );
+  });
+  it("accepts a grounded design whose selected premise and visible copy agree", () => {
+    const data = groundedDraft();
+    const blockers = checkCampaign(data, "brand").filter(
+      (check) => check.kind === "block",
+    );
+    expect(blockers).toEqual([]);
   });
   it("keeps required caption strings exact, including long contract addresses", () => {
     const data = exampleData("joob");

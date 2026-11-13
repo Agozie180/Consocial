@@ -62,7 +62,7 @@ export default function Projects() {
         try {
           await sendCampaignToAgent(
             CREATE_CAMPAIGN_DRAFT_MESSAGE,
-            `Consocial campaign ID: ${result.campaign.id}. Read get-campaign first; the user's brief and sources are saved there. Only call read-campaign-attachment when a saved source has an image attachment, using that source's real ID. Follow the consocial-studio skill.`,
+            `Consocial campaign ID: ${result.campaign.id}. Read get-campaign first, then call read-campaign-source for each relevant full source. Only call read-campaign-attachment when a saved source has an image attachment, using that source's real ID. Follow the consocial-studio skill.`,
             true,
           );
         } catch (error) {

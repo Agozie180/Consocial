@@ -178,7 +178,9 @@ describe("Transactional campaign revisions", () => {
       {
         id: old.id,
         expectedVersion: 2,
-        patch: {},
+        patch: {
+          altText: `A frustrated office worker throws papers. Visible text: ${updated.campaign.data.composition.layers.map((layer) => layer.text).join(" ")}`,
+        },
         reviewCopy: ["caption", "altText"],
         note: "Checked delivery text",
       },
@@ -368,6 +370,28 @@ describe("Transactional campaign revisions", () => {
     expect(source.attachment?.filename).toBe("brief.txt");
     expect(source).not.toHaveProperty("attachmentRef");
     expect(source).not.toHaveProperty("attachmentOwner");
+  });
+  it("bounds source text for agent reads while preserving an explicit full read", async () => {
+    await state.db.insert(tables.campaignSources).values({
+      id: "long-source",
+      campaignId: "test-campaign",
+      title: "Long rules",
+      text: "rule ".repeat(600),
+      status: "user-supplied",
+      note: "Pasted",
+      retrievedAt: new Date().toISOString(),
+      links: [],
+    });
+    const excerpt = await campaignResult("test-campaign", {
+      sourceText: "excerpt",
+      excerptChars: 120,
+    });
+    const bounded = excerpt.sources.find((source) => source.id === "long-source");
+    expect(bounded?.text).toHaveLength(120);
+    expect(bounded?.textTruncated).toBe(true);
+    expect(bounded?.textLength).toBe(3000);
+    const full = await campaignResult("test-campaign", { sourceText: "full" });
+    expect(full.sources.find((source) => source.id === "long-source")?.text).toHaveLength(3000);
   });
   it("checks campaign access before resolving a private file", async () => {
     state.email = "other@example.test";

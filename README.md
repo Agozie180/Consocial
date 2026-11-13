@@ -63,6 +63,7 @@ flowchart LR
 | Evidence and private originals stay within campaign access | Parent campaign access checks and scoped AttachmentRefs |
 | A source-backed fact needs readable evidence and a matching excerpt | Source status, campaign membership and verbatim-quote validation |
 | A visual change cannot silently ship stale delivery copy | Saved copy-review state, enforced in both action and download routes |
+| A filled form cannot masquerade as an understood joke | Evidence-linked concept checks, distinct-premise checks, selected-concept/canvas alignment, and exact visible wording in alt text |
 
 | Integration | Actual use |
 | --- | --- |
@@ -127,6 +128,12 @@ the app's scoped engine connection test passed with the supplied free-account
 key. Configure `GOOGLE_GENERATIVE_AI_API_KEY`, `AGENT_ENGINE=ai-sdk:google`, and
 `AGENT_MODEL=gemini-3.1-flash-lite`. Free-account quotas and model availability
 still apply. The model is also selectable through the shared Model settings.
+
+That model is a verified connectivity baseline, not a recommendation or proof of
+contest-grade creative judgment. Use the strongest reasoning and vision model
+available to the workspace, then rely on the shared evidence, alignment, rules,
+and human-review gates rather than the model's confidence alone. See the
+[foundation audit](docs/meme-engine-foundation-audit.md).
 
 The optional OpenAI-compatible adapter remains available for endpoints that
 authorize app access. Set `OPENAI_API_MODE=responses` when that endpoint uses
