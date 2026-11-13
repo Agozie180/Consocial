@@ -64,31 +64,94 @@ beforeEach(async () => {
   );
   const data = exampleData("brand"),
     now = new Date().toISOString();
-  await state.db
-    .insert(tables.campaigns)
-    .values({
-      id: "test-campaign",
-      title: "Brand draft",
-      mode: "brand",
-      intake: "Test brief",
-      data,
-      ownerEmail: state.email,
-      version: 1,
-      createdAt: now,
-      updatedAt: now,
-    });
-  await state.db
-    .insert(tables.campaignRevisions)
-    .values({
-      campaignId: "test-campaign",
-      version: 1,
-      data,
-      title: "Brand draft",
-      note: "Created",
-      createdAt: now,
-    });
+  await state.db.insert(tables.campaigns).values({
+    id: "test-campaign",
+    title: "Brand draft",
+    mode: "brand",
+    intake: "Test brief",
+    data,
+    ownerEmail: state.email,
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await state.db.insert(tables.campaignRevisions).values({
+    campaignId: "test-campaign",
+    version: 1,
+    data,
+    title: "Brand draft",
+    note: "Created",
+    createdAt: now,
+  });
 });
 describe("Transactional campaign revisions", () => {
+  it("accepts a nested patch without treating omitted locks or nullable fields as changes", async () => {
+    const data = exampleData("brand");
+    data.composition.backgroundLocked = true;
+    data.composition.logoLocked = true;
+    data.composition.layers[0].locked = true;
+    await saveCampaignRevision(
+      "test-campaign",
+      1,
+      data,
+      "Locked draft",
+      "Manual locks",
+    );
+    const args = {
+      id: "test-campaign",
+      expectedVersion: 2,
+      patch: {
+        brief: { audience: "Remote workers" },
+        composition: { aspect: "portrait" as const },
+      },
+      note: "Resize while preserving the locked content",
+    };
+    const intent = await actionCallIntent(updateCampaign, args);
+    if (!intent.valid) throw intent.error;
+    expect(
+      await preparedCallNeedsApproval(updateCampaign, intent, {
+        caller: "tool",
+      } as any),
+    ).toBe(false);
+    await updateCampaign.run(args, {} as any);
+    const saved = (await campaignResult("test-campaign")).campaign;
+    expect(saved.version).toBe(3);
+    expect(saved.data.brief).toEqual({
+      ...data.brief,
+      audience: "Remote workers",
+    });
+    expect(saved.data.composition).toEqual({
+      ...data.composition,
+      aspect: "portrait",
+    });
+    expect(saved.data.caption).toBe(data.caption);
+    expect(saved.data.altText).toBe(data.altText);
+    expect(saved.data.copyReview).toEqual({ caption: false, altText: false });
+    const unlockIntent = await actionCallIntent(updateCampaign, {
+      id: "test-campaign",
+      expectedVersion: 3,
+      patch: { composition: { backgroundLocked: false } },
+      note: "Explicit unlock",
+    });
+    if (!unlockIntent.valid) throw unlockIntent.error;
+    expect(
+      await preparedCallNeedsApproval(updateCampaign, unlockIntent, {
+        caller: "tool",
+      } as any),
+    ).toBe(true);
+    await expect(
+      updateCampaign.run(
+        {
+          id: "test-campaign",
+          expectedVersion: 3,
+          patch: { composition: { overlay: 0.7 } },
+          note: "Change a locked photo",
+        },
+        {} as any,
+      ),
+    ).rejects.toThrow(/Background is locked/);
+    expect((await campaignResult("test-campaign")).campaign.version).toBe(3);
+  });
   it("blocks stale delivery through the action and download guard, then records explicit review", async () => {
     const old = (await campaignResult("test-campaign")).campaign;
     const composition = structuredClone(old.data.composition);
@@ -288,21 +351,19 @@ describe("Transactional campaign revisions", () => {
     expect((await campaignResult("test-campaign")).sources).toHaveLength(12);
   });
   it("never exposes private file handles or uploader scope in campaign results", async () => {
-    await state.db
-      .insert(tables.campaignSources)
-      .values({
-        id: "private-source",
-        campaignId: "test-campaign",
-        title: "Uploaded brief",
-        text: "Source text",
-        status: "user-supplied",
-        note: "Uploaded",
-        retrievedAt: new Date().toISOString(),
-        links: [],
-        attachment: { filename: "brief.txt", mimeType: "text/plain", size: 12 },
-        attachmentRef: "opaque-private-reference",
-        attachmentOwner: state.email,
-      });
+    await state.db.insert(tables.campaignSources).values({
+      id: "private-source",
+      campaignId: "test-campaign",
+      title: "Uploaded brief",
+      text: "Source text",
+      status: "user-supplied",
+      note: "Uploaded",
+      retrievedAt: new Date().toISOString(),
+      links: [],
+      attachment: { filename: "brief.txt", mimeType: "text/plain", size: 12 },
+      attachmentRef: "opaque-private-reference",
+      attachmentOwner: state.email,
+    });
     const source = (await campaignResult("test-campaign")).sources[0];
     expect(source.attachment?.filename).toBe("brief.txt");
     expect(source).not.toHaveProperty("attachmentRef");

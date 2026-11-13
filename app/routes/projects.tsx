@@ -1,5 +1,5 @@
-import { sendToAgentChat } from "@agent-native/core/client/agent-chat";
 import {
+  actionErrorMessage,
   useActionMutation,
   useActionQuery,
 } from "@agent-native/core/client/hooks";
@@ -20,6 +20,10 @@ import { toast } from "sonner";
 import { CampaignIntake } from "@/components/consocial/CampaignIntake";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  CREATE_CAMPAIGN_DRAFT_MESSAGE,
+  sendCampaignToAgent,
+} from "@/lib/campaign-agent";
 
 import type { PendingCampaignFile } from "../../shared/campaign-intake";
 import { researchExamples, samplePhoto } from "../../shared/consocial-examples";
@@ -54,17 +58,24 @@ export default function Projects() {
         attachments: files.map((file) => file.ref),
       });
       navigate(`/studio/${result.campaign.id}`);
-      if (withAgent)
-        await sendToAgentChat({
-          message:
-            "Research this brief, save three distinct concepts, and finish one editable meme using a suitable Pexels stock photo. Include post caption and alt text. Read back the saved campaign and resolve all creative blockers before reporting completion. Do not approve or publish it.",
-          context: `Consocial campaign ID: ${result.campaign.id}. Read get-campaign first; the user's brief and sources are saved there. Only call read-campaign-attachment when a saved source has an image attachment, using that source's real ID. Follow the consocial-studio skill.`,
-          submit: true,
-          openSidebar: true,
-        });
+      if (withAgent) {
+        try {
+          await sendCampaignToAgent(
+            CREATE_CAMPAIGN_DRAFT_MESSAGE,
+            `Consocial campaign ID: ${result.campaign.id}. Read get-campaign first; the user's brief and sources are saved there. Only call read-campaign-attachment when a saved source has an image attachment, using that source's real ID. Follow the consocial-studio skill.`,
+            true,
+          );
+        } catch (error) {
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : "Your campaign is saved. Open Agent chat to retry.",
+          );
+        }
+      }
     } catch (e) {
       toast.error(
-        e instanceof Error ? e.message : "The project could not be started.",
+        actionErrorMessage(e) ?? "The campaign could not be saved. Try again.",
       );
     } finally {
       setStarting(false);
@@ -76,7 +87,9 @@ export default function Projects() {
       const result = await example.mutateAsync({ example: kind });
       navigate(`/studio/${result.campaign.id}`);
     } catch (e) {
-      toast.error((e as Error).message);
+      toast.error(
+        actionErrorMessage(e) ?? "The sample could not be opened. Try again.",
+      );
     } finally {
       setStarting(false);
     }

@@ -47,6 +47,8 @@ export default defineAction({
       screen.campaign = {
         id: campaign.id,
         title: campaign.title,
+        intake: campaign.intake.slice(0, 4000),
+        intakeTruncated: campaign.intake.length > 4000,
         version: campaign.version,
         approvedVersion: campaign.approvedVersion,
         brief: campaign.data.brief,
@@ -62,11 +64,23 @@ export default defineAction({
         caption: campaign.data.caption,
         altText: campaign.data.altText,
         checks,
-        sources: sources.map(({ id, title, status }) => ({
-          id,
-          title,
-          status,
-        })),
+        sourceCount: sources.length,
+        sourcesTruncated: sources.length > 6,
+        sourceReading:
+          "Use get-campaign for complete saved text. Only uploaded files have an attachment; pasted text is already readable evidence.",
+        sources: sources
+          .slice(0, 6)
+          .map(({ id, title, status, text, url, attachment }) => ({
+            id,
+            title,
+            status,
+            url,
+            excerpt: text.slice(0, 1200),
+            textTruncated: text.length > 1200,
+            attachment: attachment
+              ? { filename: attachment.filename, mimeType: attachment.mimeType }
+              : null,
+          })),
       };
       screen.selection = await readAppStateForCurrentTab("selection");
     }

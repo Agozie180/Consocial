@@ -2,8 +2,7 @@
 
 Consocial is deployed at https://consocial-eight.vercel.app. Production uses
 Supabase PostgreSQL and a private Supabase Storage bucket, with migrations through
-application migration 43. The production migration was verified on November 7,
-2026. The original Neon database and a local dump are retained for rollback;
+application migration 43. The production migration was verified on November 7, 2026. The original Neon database and a local dump are retained for rollback;
 Neon billing has not been cancelled.
 Provider credentials and auth configuration belong in deployment settings or the
 framework's scoped connection vault. Never commit them.
@@ -51,10 +50,37 @@ The installed framework requires PostgreSQL and does not accept a Turso/libSQL
 URL. Moving only campaign tables to Turso would leave the framework database
 dependency in place.
 
-This project's verified Supabase connection uses the session pooler on port 5432
-for both `DATABASE_URL` and `DATABASE_URL_UNPOOLED`. The transaction-pooler path
-on port 6543 failed the hosted signup check. The database password and storage
-credentials are separate. For
+Use the Supabase **transaction pooler on port 6543 for `DATABASE_URL`**. Keep
+`DATABASE_URL_UNPOOLED` on the separate session/direct connection used for release
+migrations. Using session mode (5432) for Vercel runtime traffic exhausted its
+15-client session pool and caused authentication, agent and settings requests to
+fail. The transaction runtime passed sign-in, provider actions, and 18 concurrent
+authenticated reads on the November 7 failure-audit preview. Core already disables
+prepared statements for Supabase poolers; do not add a second connection layer.
+Set `DB_OP_TIMEOUT_MS=20000` in Vercel's deployment environment: the default eight-second operation
+deadline caused pooled reads to time out during a hosted session refresh. A
+longer deadline alone did not fix the later connection stalls. The runtime check
+pins the actual signed session in every request's Cookie header without its
+optional five-minute cache; a one-time removal can be undone by `Set-Cookie`.
+It exercises sustained concurrent and batched reads and reconnection after the
+serverless SQL connection's 20-second idle timeout.
+
+An earlier failure-audit preview explicitly tested
+`AGENT_NATIVE_SYNC_EVENTS_DISABLE=1` in Vercel's **Preview** environment. Core
+0.223.0's built-in fallback avoided detached `sync_events` writes and used
+persisted action/application-state/settings markers for polling, but a normal
+agent run still reproduced database/session timeouts. The experiment was removed
+before the final normal-sync verification and was never applied to production.
+Do not use it as a connection remedy: it also removes durable sync replay and the
+hosted Realtime Sync Gateway.
+Read [failure-audit.md](failure-audit.md) for the latest verification status.
+
+Do not try to fix this by increasing `AGENT_NATIVE_DB_POOL_MAX`: the installed
+serverless implementation fixes its pool maximum at one, despite broader pool
+configuration guidance in the bundled documentation. No framework package or
+database client has been patched.
+
+The database password and storage credentials are separate. For
 files, create a private bucket and copy the endpoint, region and S3 access keys
 from the project's Storage settings into both sets of variables above. Retain
 the full endpoint path (usually `/storage/v1/s3`). Both private campaign blobs
@@ -93,3 +119,56 @@ migration pipeline again; a startup migration timeout was observed closing a
 pool used by later sign-in requests on the Supabase preview.
 Vercel uses Node 24, pnpm 9 and
 the frozen lockfile. Keep any local server terminal stopped after verification.
+
+Exercise the authenticated deployed runtime as well as the build. With a private
+Playwright storage-state file, run:
+
+```sh
+node scripts/qa-runtime-connectivity.mjs https://your-deployment.example --storage-state .tmp/session.private.json
+node scripts/qa-page-load.mjs https://your-deployment.example --storage-state .tmp/session.private.json
+node scripts/qa-campaign-agent.mjs https://your-deployment.example --storage-state .tmp/session.private.json --with-x --start-delay-ms 15000
+node scripts/qa-campaign-revision.mjs https://your-deployment.example --storage-state .tmp/session.private.json --campaign <private-qa-campaign-id>
+```
+
+Also run the longer read-only session check. It keeps checking the database
+after responses refresh the login cache:
+
+```sh
+node scripts/qa-runtime-connectivity.mjs https://your-deployment.example --storage-state .tmp/session.private.json --session-only --session-rounds 80 --report .tmp/session-stability.json
+```
+
+Run an ordinary creation-to-export workflow without that extra polling as well.
+Continuous session traffic can keep serverless instances active and hide a
+failure after the normal agent lifecycle. Passing the stress check alone does
+not establish recovery after an idle period or completed chat.
+
+The creation check fails on unfinished creative state, false completion, browser
+errors, authentication failures, and a missing real photo. The revision check
+verifies the displayed saved copy, manual edits, locks, poll delivery, stale-copy
+export blocking, and the actual PNG/text downloads after a reload. It checks
+caption pixels in reaction PNGs; also visually inspect both captions in the
+downloaded image. Exported captions use bundled font outlines, while the
+browser's canvas retains editable text.
+
+These checks use the configured provider connections and create labelled private
+QA drafts. They never publish or submit an entry. Keep session files and reports
+under ignored `.tmp/`. Protected previews require the Vercel CLI's authorized
+protection bypass cookie in that session; never disable protection for a test.
+
+The final normal-sync audit preview passed creation through export, revision and
+reload, followed by 40 sustained uncached session reads, 18 concurrent reads,
+batched reads, and idle-connection recovery. A November 13 refresh passed the
+page-load/reload regression and the same authenticated runtime checks. Production
+still requires an explicit deployment of the verified source revision.
+
+Pexels searches use scoped user/organization credentials first. This standalone
+app may use its deployment-owned `PEXELS_API_KEY` for the public stock catalog.
+That fallback is unavailable to anonymous or synthetic runs and workspace apps;
+a credential-store failure remains a retryable failure, not a missing-key prompt.
+Google model credentials continue through the framework's configured engine.
+
+`agent-native.config.ts` disables the generic first-run connection wizard for
+this service-provisioned standalone app. The wizard otherwise blocks a new
+account's campaign page with another provider setup despite working deployment
+credentials. Personal connections and model configuration remain in Settings;
+the shared engine readiness checks still report a genuinely missing connection.

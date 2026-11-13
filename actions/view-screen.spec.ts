@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { emptyCampaignData } from "../shared/consocial.js";
+
 const readAppStateMock = vi.hoisted(() => vi.fn());
 const readAppStateForCurrentTabMock = vi.hoisted(() => vi.fn());
 const getAssetRunMock = vi.hoisted(() => vi.fn());
+const getCampaignRunMock = vi.hoisted(() => vi.fn());
 const getGenerationRunRunMock = vi.hoisted(() => vi.fn());
 const getGenerationSessionRunMock = vi.hoisted(() => vi.fn());
 const getLibraryRunMock = vi.hoisted(() => vi.fn());
@@ -23,6 +26,9 @@ vi.mock("@agent-native/core/application-state", () => ({
 
 vi.mock("./get-asset.js", () => ({
   default: { run: getAssetRunMock },
+}));
+vi.mock("./get-campaign.js", () => ({
+  default: { run: getCampaignRunMock },
 }));
 
 vi.mock("./get-generation-run.js", () => ({
@@ -134,5 +140,95 @@ describe("view-screen", () => {
       },
     });
     expect(result).not.toHaveProperty("errors");
+  });
+
+  it("exposes the saved intake and readable evidence rather than only a campaign title", async () => {
+    readAppStateForCurrentTabMock.mockResolvedValue({
+      view: "studio",
+      campaignId: "campaign-1",
+    });
+    getCampaignRunMock.mockResolvedValue({
+      campaign: {
+        id: "campaign-1",
+        title: "Misleading project label",
+        version: 1,
+        approvedVersion: null,
+        intake:
+          "Make a coffee meme for remote workers. Put #Coffee in the caption only.",
+        data: emptyCampaignData("Misleading project label", "brand"),
+      },
+      sources: [
+        {
+          id: "source-1",
+          title: "Pasted brief",
+          status: "user-supplied",
+          text: "Put #Coffee in the caption only.",
+          url: null,
+          attachment: null,
+        },
+      ],
+      checks: [],
+    });
+    const result = await action.run({});
+    expect(result).toMatchObject({
+      campaign: {
+        intake:
+          "Make a coffee meme for remote workers. Put #Coffee in the caption only.",
+        intakeTruncated: false,
+        sourceCount: 1,
+        sourcesTruncated: false,
+        sources: [
+          {
+            id: "source-1",
+            excerpt: "Put #Coffee in the caption only.",
+            status: "user-supplied",
+            textTruncated: false,
+            attachment: null,
+          },
+        ],
+      },
+    });
+  });
+
+  it("bounds automatic campaign context and marks omitted evidence for a full read", async () => {
+    readAppStateForCurrentTabMock.mockResolvedValue({
+      view: "studio",
+      campaignId: "campaign-1",
+    });
+    getCampaignRunMock.mockResolvedValue({
+      campaign: {
+        id: "campaign-1",
+        title: "Large brief",
+        version: 1,
+        approvedVersion: null,
+        intake: "x".repeat(5000),
+        data: emptyCampaignData("Large brief", "brand"),
+      },
+      sources: Array.from({ length: 12 }, (_, i) => ({
+        id: `source-${i}`,
+        title: "Evidence",
+        status: "user-supplied",
+        text: "x".repeat(2000),
+        url: null,
+        attachment: null,
+      })),
+      checks: [],
+    });
+    const result = await action.run({});
+    expect(result).toMatchObject({
+      campaign: {
+        intake: "x".repeat(4000),
+        intakeTruncated: true,
+        sourceCount: 12,
+        sourcesTruncated: true,
+        sources: Array.from({ length: 6 }, (_, i) =>
+          expect.objectContaining({
+            id: `source-${i}`,
+            excerpt: "x".repeat(1200),
+            textTruncated: true,
+          }),
+        ),
+      },
+    });
   });
 });

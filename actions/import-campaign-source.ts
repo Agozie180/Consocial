@@ -24,7 +24,9 @@ export default defineAction({
         .min(1)
         .max(18000)
         .optional()
-        .describe("Pasted source text; labeled user supplied"),
+        .describe(
+          "Exact text supplied by the user, labeled user supplied. Reuse saved sources; never insert an invented brief or agent-written evidence.",
+        ),
       title: z
         .string()
         .max(200)

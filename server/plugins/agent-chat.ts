@@ -9,8 +9,12 @@ import { and, asc, desc, isNull } from "drizzle-orm";
 import actionsRegistry from "../../.generated/actions-registry.js";
 import { accessibleTemplateFilter } from "../../actions/_template-access.js";
 import { getDb, schema } from "../db/index.js";
-import { prepareTemplateChatContext } from "../lib/template-chat-context.js";
 import { configureConsocialEngine } from "../lib/agent-engine-options.js";
+import {
+  CONSOCIAL_SYSTEM_PROMPT,
+  guardCampaignCompletion,
+} from "../lib/campaign-agent.js";
+import { prepareTemplateChatContext } from "../lib/template-chat-context.js";
 import "../register-secrets.js";
 
 const ASSETS_BACKGROUND_RUN_SOFT_TIMEOUT_MS = 13 * 60_000;
@@ -40,6 +44,8 @@ const INITIAL_TOOL_NAMES = [
 
 export default createAgentChatPlugin({
   appId: "consocial",
+  systemPrompt: CONSOCIAL_SYSTEM_PROMPT,
+  finalResponseGuard: guardCampaignCompletion,
   mcp: {
     appApprovalPage: true,
     title: "Consocial creative studio",

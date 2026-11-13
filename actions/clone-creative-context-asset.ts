@@ -9,7 +9,8 @@ import { resolveNativeContextCloneReference } from "@agent-native/creative-conte
 import { z } from "zod";
 
 import { createAssetFromBuffer } from "../server/lib/assets.js";
-import { getAssetOrThrow, requireLibrary } from "./_helpers.js";
+import { assertCanApprove } from "../server/lib/library-access.js";
+import { getAssetOrThrow } from "./_helpers.js";
 
 export default defineAction({
   description:
@@ -24,7 +25,7 @@ export default defineAction({
   }),
   publicAgent: { expose: true, readOnly: false, requiresAuth: true },
   run: async (args) => {
-    await requireLibrary(args.libraryId);
+    await assertCanApprove(args.libraryId, "Saving a context reference");
     const reference = await resolveNativeContextCloneReference({
       appId: "assets",
       resourceType: "asset",

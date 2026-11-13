@@ -15,6 +15,7 @@ import {
   resolveCampaignAssets,
   studioErrors,
 } from "./consocial.js";
+import { renderMemeText } from "./meme-text.js";
 import { boundedBody } from "./source-reader.js";
 import { getObject } from "./storage.js";
 
@@ -131,6 +132,7 @@ export async function renderMemePng(id: string, version: number) {
       secondHref={secondHref}
       logoHref={c.logoAssetId ? assetHrefs[c.logoAssetId] : undefined}
       assetHrefs={assetHrefs}
+      renderText={renderMemeText}
     />,
   );
   return sharp(Buffer.from(svg)).png().toBuffer();

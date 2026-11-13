@@ -1,5 +1,6 @@
 .git
 .tmp
+.deploy-tmp
 .env
 .env.*
 node_modules

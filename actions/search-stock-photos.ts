@@ -1,8 +1,8 @@
 import { defineAction } from "@agent-native/core/action";
-import { resolveSecretDetailed } from "@agent-native/core/server";
 import { z } from "zod";
 
 import { studioErrors } from "../server/lib/consocial.js";
+import { resolveStockPhotoKey } from "../server/lib/stock-photo-credentials.js";
 import { photoSchema } from "../shared/consocial.js";
 export default defineAction({
   description:
@@ -32,20 +32,7 @@ export default defineAction({
   errors: studioErrors,
   http: { method: "GET" },
   run: async ({ query, page }) => {
-    const credential = await resolveSecretDetailed("PEXELS_API_KEY");
-    if (credential.lookupFailed)
-      studioErrors.noWrite(
-        "The credential store is temporarily unavailable. Try again.",
-        "provider_unavailable",
-        { statusCode: 503 },
-      );
-    const key = credential.value;
-    if (!key)
-      return studioErrors.noWrite(
-        "Connect Pexels in Settings → API keys to search stock photos.",
-        "setup_required",
-        { statusCode: 409 },
-      );
+    const key = await resolveStockPhotoKey();
     let response: Response;
     try {
       response = await fetch(
@@ -65,20 +52,40 @@ export default defineAction({
         "provider_unavailable",
         { statusCode: response.status === 429 ? 429 : 502 },
       );
-    const data = await response.json();
-    const photos = z
-      .array(photoSchema)
-      .parse(
-        data.photos.map((p: any) => ({
+    try {
+      const data = z
+        .object({
+          total_results: z.number().int().nonnegative(),
+          photos: z.array(
+            z.object({
+              id: z.number(),
+              url: z.string(),
+              src: z.object({ large2x: z.string(), medium: z.string() }),
+              photographer: z.string(),
+              photographer_url: z.string(),
+              alt: z.string().nullish(),
+            }),
+          ),
+        })
+        .parse(await response.json());
+      const photos = z.array(photoSchema).parse(
+        data.photos.map((p) => ({
           id: p.id,
           url: p.url,
           src: p.src.large2x,
           thumb: p.src.medium,
           photographer: p.photographer,
           photographerUrl: p.photographer_url,
-          alt: p.alt ?? "Stock photo",
+          alt: (p.alt || "Stock photo").slice(0, 600),
         })),
       );
-    return { photos, total: Number(data.total_results), page };
+      return { photos, total: data.total_results, page };
+    } catch {
+      return studioErrors.noWrite(
+        "Pexels returned an unreadable response. Try the photo search again.",
+        "provider_unavailable",
+        { statusCode: 502 },
+      );
+    }
   },
 });

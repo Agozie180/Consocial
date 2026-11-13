@@ -1,6 +1,18 @@
 import React from "react";
 
-import { canvasSize, wrapText, type Composition } from "./consocial.js";
+import {
+  canvasSize,
+  wrapText,
+  type Composition,
+  type TextLayer,
+} from "./consocial.js";
+
+export type MemeTextLayout = {
+  layer: TextLayer;
+  lines: string[];
+  x: number;
+  baseline: number;
+};
 
 export function MemeArtwork({
   composition: c,
@@ -10,6 +22,7 @@ export function MemeArtwork({
   assetHrefs = {},
   selected,
   onSelect,
+  renderText,
 }: {
   composition: Composition;
   photoHref?: string;
@@ -18,6 +31,7 @@ export function MemeArtwork({
   assetHrefs?: Record<string, string>;
   selected?: string;
   onSelect?: (id: string) => void;
+  renderText?: (layout: MemeTextLayout) => React.ReactNode;
 }) {
   const { width: w, height: h } = canvasSize(c.aspect);
   const header = c.layout === "reaction" ? h * 0.25 : 0;
@@ -168,30 +182,39 @@ export function MemeArtwork({
                   strokeDasharray="10 6"
                 />
               )}
-              <text
-                x={x}
-                y={(layer.y / 100) * h + layer.fontSize}
-                fill={layer.color}
-                fontFamily="Arial, Helvetica, sans-serif"
-                fontSize={layer.fontSize}
-                fontWeight={layer.weight === "bold" ? 700 : 400}
-                textAnchor={
-                  layer.align === "left"
-                    ? "start"
-                    : layer.align === "right"
-                      ? "end"
-                      : "middle"
-                }
-                stroke={layer.color === "#ffffff" ? "#16161c" : "none"}
-                strokeWidth={layer.color === "#ffffff" ? 2 : 0}
-                paintOrder="stroke"
-              >
-                {lines.map((line, i) => (
-                  <tspan key={i} x={x} dy={i ? layer.fontSize * 1.18 : 0}>
-                    {line}
-                  </tspan>
-                ))}
-              </text>
+              {renderText ? (
+                renderText({
+                  layer,
+                  lines,
+                  x,
+                  baseline: (layer.y / 100) * h + layer.fontSize,
+                })
+              ) : (
+                <text
+                  x={x}
+                  y={(layer.y / 100) * h + layer.fontSize}
+                  fill={layer.color}
+                  fontFamily="Arial, Helvetica, sans-serif"
+                  fontSize={layer.fontSize}
+                  fontWeight={layer.weight === "bold" ? 700 : 400}
+                  textAnchor={
+                    layer.align === "left"
+                      ? "start"
+                      : layer.align === "right"
+                        ? "end"
+                        : "middle"
+                  }
+                  stroke={layer.color === "#ffffff" ? "#16161c" : "none"}
+                  strokeWidth={layer.color === "#ffffff" ? 2 : 0}
+                  paintOrder="stroke"
+                >
+                  {lines.map((line, i) => (
+                    <tspan key={i} x={x} dy={i ? layer.fontSize * 1.18 : 0}>
+                      {line}
+                    </tspan>
+                  ))}
+                </text>
+              )}
             </g>
           );
         })}

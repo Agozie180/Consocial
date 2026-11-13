@@ -10,15 +10,37 @@ import {
 } from "./consocial.js";
 
 describe("Consocial brief and composition safeguards", () => {
+  it("does not call a picture with copy complete when its brief and concepts are missing", () => {
+    const data = exampleData("brand");
+    data.brief.summary = "";
+    data.concepts = [];
+    data.selectedConceptId = null;
+    expect(campaignDataSchema.safeParse(data).success).toBe(true);
+    expect(
+      checkCampaign(data, "brand")
+        .filter((check) => check.kind === "block")
+        .map((check) => check.id),
+    ).toEqual(
+      expect.arrayContaining(["brief", "concepts", "selected-concept"]),
+    );
+  });
   it("blocks pale reaction-header text while allowing readable dark text", () => {
     const data = exampleData("joob");
     data.composition.layers[0].color = "#ffffff";
-    expect(checkCampaign(data, "contest").some(c => c.id === "contrast-setup" && c.kind === "block")).toBe(true);
+    expect(
+      checkCampaign(data, "contest").some(
+        (c) => c.id === "contrast-setup" && c.kind === "block",
+      ),
+    ).toBe(true);
     data.composition.layers[0].color = "#17171c";
-    expect(checkCampaign(data, "contest").some(c => c.id === "contrast-setup")).toBe(false);
+    expect(
+      checkCampaign(data, "contest").some((c) => c.id === "contrast-setup"),
+    ).toBe(false);
     data.composition.layout = "poster";
     data.composition.layers[0].color = "#ffffff";
-    expect(checkCampaign(data, "contest").some(c => c.id === "contrast-setup")).toBe(false);
+    expect(
+      checkCampaign(data, "contest").some((c) => c.id === "contrast-setup"),
+    ).toBe(false);
   });
   it("keeps partial drafts saveable but blocks completion without caption and alt text", () => {
     const data = exampleData("brand");
@@ -26,11 +48,16 @@ describe("Consocial brief and composition safeguards", () => {
     data.altText = "";
     data.brief.requiredStrings = [];
     expect(campaignDataSchema.safeParse(data).success).toBe(true);
-    expect(checkCampaign(data, "brand").filter((c) => c.kind === "block").map((c) => c.id))
-      .toEqual(expect.arrayContaining(["caption", "alt"]));
+    expect(
+      checkCampaign(data, "brand")
+        .filter((c) => c.kind === "block")
+        .map((c) => c.id),
+    ).toEqual(expect.arrayContaining(["caption", "alt"]));
     data.caption = "The coffee that outlasted the meeting.";
     data.altText = "A worker holds a mug beside a laptop.";
-    expect(checkCampaign(data, "brand").filter((c) => c.kind === "block")).toEqual([]);
+    expect(
+      checkCampaign(data, "brand").filter((c) => c.kind === "block"),
+    ).toEqual([]);
   });
   it("keeps required caption strings exact, including long contract addresses", () => {
     const data = exampleData("joob");

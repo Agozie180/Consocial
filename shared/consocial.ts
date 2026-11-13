@@ -95,7 +95,12 @@ export const compositionSchema = z.object({
 export type Composition = z.infer<typeof compositionSchema>;
 export const briefSchema = z.object({
   project: z.string().max(160),
-  summary: z.string().max(4000),
+  summary: z
+    .string()
+    .max(4000)
+    .describe(
+      "Concise summary of the actual saved brief and requirements. A complete draft requires this field to be non-empty; project, objective, facts, and a revision note do not replace it.",
+    ),
   audience: short,
   tone: short,
   objective: short,
@@ -119,13 +124,20 @@ export const briefSchema = z.object({
     .array(
       z.object({
         text: z.string().max(1200),
-        sourceIds: z.array(z.string()).max(10),
-        status: z.enum([
-          "source-backed",
-          "user-supplied",
-          "conflicting",
-          "not-specified",
-        ]),
+        sourceIds: z
+          .array(z.string())
+          .max(10)
+          .describe("Real source IDs from this campaign's saved sources."),
+        status: z
+          .enum([
+            "source-backed",
+            "user-supplied",
+            "conflicting",
+            "not-specified",
+          ])
+          .describe(
+            "Use user-supplied for pasted text and uploaded files. Source-backed requires a retrieved readable page and a verbatim evidence quote.",
+          ),
         evidence: z
           .array(
             z.object({
@@ -330,6 +342,39 @@ export function checkCampaign(
     detail: string,
   ) => result.push({ id, group, kind, label, detail });
   const c = data.composition;
+  add(
+    "brief",
+    "creative",
+    data.brief.summary.trim() ? "pass" : "block",
+    "Creative brief",
+    data.brief.summary.trim()
+      ? "The campaign brief is saved."
+      : "Save a summary of the actual brief and its requirements.",
+  );
+  const hasThreeConcepts =
+    data.concepts.length === 3 &&
+    new Set(data.concepts.map((concept) => concept.id)).size === 3;
+  add(
+    "concepts",
+    "creative",
+    hasThreeConcepts ? "pass" : "block",
+    "Three concepts",
+    hasThreeConcepts
+      ? "Three concepts are saved."
+      : "Save three distinct concepts for this brief.",
+  );
+  const hasSelectedConcept = data.concepts.some(
+    (concept) => concept.id === data.selectedConceptId,
+  );
+  add(
+    "selected-concept",
+    "creative",
+    hasSelectedConcept ? "pass" : "block",
+    "Selected concept",
+    hasSelectedConcept
+      ? "A concept is selected for this design."
+      : "Select one of the saved concepts for this design.",
+  );
   const hasVisual = Boolean(
     c.background || c.backgroundAssetId || c.imageLayers?.length,
   );

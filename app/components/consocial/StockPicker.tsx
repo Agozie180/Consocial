@@ -1,4 +1,7 @@
-import { callAction } from "@agent-native/core/client/hooks";
+import {
+  actionErrorMessage,
+  callAction,
+} from "@agent-native/core/client/hooks";
 import { IconSearch, IconArrowUpRight } from "@tabler/icons-react";
 import { useState } from "react";
 
@@ -42,7 +45,9 @@ export function StockPicker({
       if (!result.photos.length)
         setError("No photos found. Try a different situation or subject.");
     } catch (e) {
-      setError((e as Error).message);
+      setError(
+        actionErrorMessage(e) ?? "Photo search could not connect. Try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -71,7 +76,7 @@ export function StockPicker({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="e.g. frustrated office worker"
           />
-          <Button type="submit" disabled={busy || query.length < 2}>
+          <Button type="submit" disabled={busy || query.trim().length < 2}>
             <IconSearch size={17} />
             {busy ? "Searching…" : "Search"}
           </Button>

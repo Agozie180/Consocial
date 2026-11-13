@@ -84,6 +84,21 @@ beforeEach(async () => {
   );
 });
 describe("Image composition PNG delivery", () => {
+  it("rasterizes the caption into the white reaction header", async () => {
+    const png = await renderMemePng("campaign", 2);
+    const pixels = await sharp(png)
+      .extract({ left: 60, top: 45, width: 960, height: 200 })
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+    let darkPixels = 0;
+    for (let i = 0; i < pixels.length; i += 3) {
+      if (pixels[i] < 150 && pixels[i + 1] < 150 && pixels[i + 2] < 150) {
+        darkPixels++;
+      }
+    }
+    expect(darkPixels).toBeGreaterThan(500);
+  });
   it("renders two independent exact overlays with no Pexels background", async () => {
     const png = await renderMemePng("campaign", 2);
     expect(await sharp(png).metadata()).toMatchObject({

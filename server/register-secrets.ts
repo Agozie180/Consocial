@@ -4,10 +4,23 @@ import {
   registerSecretUsage,
 } from "@agent-native/core/secrets";
 
-// The framework registers the one Gemini key (Google Gemini API key), so
 registerRequiredSecret({
-  key: "PEXELS_API_KEY", label: "Pexels API key", scope: "user", kind: "api-key", required: false,
-  description: "Search Pexels for stock photos to use in editable Consocial memes.", docsUrl: "https://www.pexels.com/api/",
+  key: "PEXELS_API_KEY",
+  label: "Pexels API key",
+  scope: "user",
+  kind: "api-key",
+  required: false,
+  description:
+    "Optional personal Pexels connection. A standalone Consocial deployment can provide stock search with its configured service key.",
+  docsUrl: "https://www.pexels.com/api/",
+  usedFor: [
+    {
+      appId: "consocial",
+      feature: "Stock photo search",
+      effectWhenRemoved:
+        "Uses the app's stock search service if configured; otherwise photo search stops.",
+    },
+  ],
 });
 
 // The framework registers the one Gemini key (Google Gemini API key), so

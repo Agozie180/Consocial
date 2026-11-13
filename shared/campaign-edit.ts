@@ -1,6 +1,13 @@
-import type { CampaignData, Composition } from "./consocial.js";
+import type { Brief, CampaignData, Composition } from "./consocial.js";
 
 export type CopyField = "caption" | "altText";
+export type CampaignPatch = Omit<
+  Partial<CampaignData>,
+  "brief" | "composition"
+> & {
+  brief?: Partial<Brief>;
+  composition?: Partial<Composition>;
+};
 
 // Lock toggles do not change what the image says or depicts.
 function visualContent(c: Composition) {
@@ -22,10 +29,15 @@ function visualContent(c: Composition) {
 
 export function applyCampaignEdit(
   previous: CampaignData,
-  patch: Partial<CampaignData>,
+  patch: CampaignPatch,
   reviewed?: CopyField[],
 ): CampaignData {
-  const next: CampaignData = { ...previous, ...patch };
+  const next: CampaignData = {
+    ...previous,
+    ...patch,
+    brief: { ...previous.brief, ...patch.brief },
+    composition: { ...previous.composition, ...patch.composition },
+  };
   const visualChanged =
     visualContent(previous.composition) !== visualContent(next.composition) ||
     previous.selectedConceptId !== next.selectedConceptId;

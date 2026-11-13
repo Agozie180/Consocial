@@ -12,6 +12,8 @@ import {
   campaignDataSchema,
   campaignResultSchema,
   assertUnlocked,
+  briefSchema,
+  compositionSchema,
 } from "../shared/consocial.js";
 export default defineAction({
   description:
@@ -31,11 +33,17 @@ export default defineAction({
       .min(1)
       .max(160)
       .optional()
-      .describe("Optional new title"),
+      .describe(
+        "Optional campaign name, at most 160 characters. Omit unless the user requested a rename. Design and copy belong in patch, never in this title.",
+      ),
     patch: campaignDataSchema
       .partial()
+      .extend({
+        brief: briefSchema.partial().optional(),
+        composition: compositionSchema.partial().optional(),
+      })
       .describe(
-        "Only the fields to change; include complete nested objects for any changed field",
+        "Only fields to change. Omitted brief and composition properties are preserved, including locks and nullable fields. Supply complete arrays when changing layers, concepts, facts, rules or delivery.",
       ),
     reviewCopy: z
       .array(z.enum(["caption", "altText"]))
@@ -58,7 +66,7 @@ export default defineAction({
   needsApproval: async ({ id, patch }) => {
     if (!patch.composition) return false;
     const old = (await requireCampaign(id, "editor")).data.composition;
-    const next = patch.composition;
+    const next = { ...old, ...patch.composition };
     return (
       (old.backgroundLocked && !next.backgroundLocked) ||
       (old.logoLocked && !next.logoLocked) ||

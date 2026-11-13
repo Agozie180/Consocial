@@ -1,4 +1,3 @@
-import { sendToAgentChat } from "@agent-native/core/client/agent-chat";
 import { appPath } from "@agent-native/core/client/api-path";
 import {
   useActionQuery,
@@ -46,6 +45,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  CREATE_CAMPAIGN_DRAFT_MESSAGE,
+  sendCampaignToAgent,
+} from "@/lib/campaign-agent";
 import { campaignSourceFileUrl } from "@/lib/campaign-upload";
 
 import { applyCampaignEdit, type CopyField } from "../../shared/campaign-edit";
@@ -225,12 +228,10 @@ function Studio({ result }: { result: Result }) {
         ? await save(undefined, "Saved manual edits before agent revision")
         : result;
       if (!saved) return;
-      await sendToAgentChat({
+      await sendCampaignToAgent(
         message,
-        context: `Consocial campaign ${campaign.id}, saved version ${saved.campaign.version}, selected layer ${selected}. Read get-campaign before editing. Preserve all other manual text edits and locked elements. Stay in this studio; use Pexels for stock photos.`,
-        submit: true,
-        openSidebar: true,
-      });
+        `Consocial campaign ${campaign.id}, saved version ${saved.campaign.version}, selected layer ${selected}. Read get-campaign before editing. Preserve all other manual text edits and locked elements. Stay in this studio; use Pexels for stock photos.`,
+      );
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -473,11 +474,7 @@ function Studio({ result }: { result: Result }) {
                     <Button
                       variant="ghost"
                       disabled={busy}
-                      onClick={() =>
-                        void ask(
-                          "Read get-campaign and the saved brief and sources. Save the sourced brief, three different concepts and one selected editable composition using Pexels photos, plus post caption and alt text. Only open attachments that exist in the returned sources. Read back the campaign and resolve creative blockers before reporting completion.",
-                        )
-                      }
+                      onClick={() => void ask(CREATE_CAMPAIGN_DRAFT_MESSAGE)}
                     >
                       Create a draft with the agent <IconMessage size={16} />
                     </Button>

@@ -5,6 +5,22 @@ import { exampleData } from "./consocial-examples.js";
 import { assertUnlocked, checkCampaign } from "./consocial.js";
 
 describe("Copy stays with the design it describes", () => {
+  it("preserves omitted nested fields and locks during a small edit", () => {
+    const old = exampleData("brand");
+    old.composition.layers[0].locked = true;
+    const next = applyCampaignEdit(old, {
+      brief: { audience: "Remote workers" },
+      composition: { overlay: 0.4 },
+    });
+    expect(next.brief).toEqual({ ...old.brief, audience: "Remote workers" });
+    expect(next.composition).toEqual({ ...old.composition, overlay: 0.4 });
+    expect(next.caption).toBe(old.caption);
+    expect(next.altText).toBe(old.altText);
+    expect(next.copyReview).toEqual({ caption: false, altText: false });
+    expect(() =>
+      assertUnlocked(old.composition, next.composition),
+    ).not.toThrow();
+  });
   it("preserves copy on concept change but blocks stale delivery", () => {
     const old = exampleData("brand");
     const next = applyCampaignEdit(old, {

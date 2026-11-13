@@ -39,10 +39,10 @@ export default async (nitroApp: any): Promise<void> => {
   registerOnboardingStep({
     id: "image-generation",
     order: 14,
-    required: true,
+    required: false,
     title: "Image and video generation",
     description:
-      "Use Builder.io for managed image generation and video generation when enabled for your space, or add OpenAI/Gemini keys as manual fallbacks.",
+      "Optional generation for brand assets. Consocial's stock-photo workflow uses Pexels and does not require an image-generation connection.",
     methods: [
       {
         id: "builder",

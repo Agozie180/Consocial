@@ -23,7 +23,6 @@ import {
   useLocation,
   useNavigate,
 } from "react-router";
-import type { LinksFunction } from "react-router";
 
 import { Layout as AppLayout } from "@/components/layout/Layout";
 import { Toaster } from "@/components/ui/sonner";
@@ -34,8 +33,11 @@ import "@/lib/register-chat-renderers";
 import changelog from "../CHANGELOG.md?raw";
 import { i18nCatalog } from "./i18n";
 
-import stylesheet from "./global.css?url";
-import studioStyles from "./consocial.css?url";
+// Let React Router's client asset manifest supply these links to both renders.
+// CSS URL imports can be compiled again by SSR with different Tailwind output,
+// leaving the server and browser with different hashed stylesheet URLs.
+import "./global.css";
+import "./consocial.css";
 
 configureTracking({
   getDefaultProps: (_name, properties) => ({
@@ -44,11 +46,6 @@ configureTracking({
     template: "assets",
   }),
 });
-
-export const links: LinksFunction = () => [
-  { rel: "stylesheet", href: stylesheet },
-  { rel: "stylesheet", href: studioStyles },
-];
 
 const THEME_INIT_SCRIPT = getThemeInitScript();
 const LOCALE_INIT_SCRIPT = getLocaleInitScript();
