@@ -56,12 +56,28 @@ import type { PendingCampaignFile } from "../../shared/campaign-intake";
 import {
   canvasSize,
   checkCampaign,
-  emptyCampaignData,
   campaignResultSchema,
+  usesSecondPhoto,
   type CampaignData,
+  type Composition,
   type TextLayer,
   type Brief,
 } from "../../shared/consocial";
+import { fitConceptLayers } from "../../shared/meme-recipes";
+
+const LAYOUT_LABELS: Record<Composition["layout"], string> = {
+  reaction: "Reaction",
+  split: "Compare",
+  stacked: "Prefer",
+  poster: "Poster",
+};
+const TEXT_STYLE_LABELS: Record<NonNullable<TextLayer["style"]>, string> = {
+  caption: "Clean caption",
+  impact: "Classic meme (outlined caps)",
+  label: "Label box",
+};
+const PUNCH_UP_MESSAGE =
+  "Punch up the selected meme. Read get-campaign first. Keep the selected concept's premise and the brief facts it cites, but rewrite the setup and payoff for comic timing: cut every word the joke does not need, make the setup specific and the payoff a surprising but logical turn, and end the payoff on its funniest word. If the photo's reaction does not sell the turn, search Pexels for a better one. Save with fitText so the type fits the layout, update the concept to match the canvas, and refresh the caption and exact-wording alt text. Preserve locks and do not change other concepts.";
 
 type Result = z.infer<typeof campaignResultSchema>;
 export function meta() {
@@ -516,6 +532,16 @@ function Studio({ result }: { result: Result }) {
               >
                 Explore ideas <IconMessage size={15} />
               </Button>
+              {selectedIdea && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy || stale}
+                  onClick={() => void ask(PUNCH_UP_MESSAGE)}
+                >
+                  Punch it up <IconMessage size={15} />
+                </Button>
+              )}
             </div>
             <div className="concept-grid">
               {draft.concepts.length ? (
@@ -530,39 +556,15 @@ function Studio({ result }: { result: Result }) {
                         );
                         return;
                       }
-                      const split = idea.layout === "split";
-                      const defaults = emptyCampaignData(
-                        campaign.title,
-                        campaign.mode,
-                      ).composition.layers;
                       change({
                         selectedConceptId: idea.id,
                         composition: {
                           ...c,
                           layout: idea.layout,
-                          layers: [
-                            {
-                              ...(c.layers[0] ?? defaults[0]),
-                              text: idea.setup,
-                              x: split ? 4 : 7,
-                              y: 5,
-                              width: split ? 42 : 86,
-                              color:
-                                idea.layout === "reaction"
-                                  ? "#17171c"
-                                  : "#ffffff",
-                              fontSize: split ? 44 : 56,
-                            },
-                            {
-                              ...(c.layers[1] ?? defaults[1]),
-                              text: idea.payoff,
-                              x: split ? 54 : 7,
-                              y: split ? 5 : 78,
-                              width: split ? 42 : 86,
-                              color: "#ffffff",
-                              fontSize: split ? 44 : 50,
-                            },
-                          ],
+                          layers: fitConceptLayers(
+                            { ...c, layout: idea.layout },
+                            { setup: idea.setup, payoff: idea.payoff },
+                          ),
                         },
                       });
                     }}
@@ -575,13 +577,7 @@ function Studio({ result }: { result: Result }) {
                     </span>
                     <strong>{idea.title}</strong>
                     <p>{idea.hook}</p>
-                    <small>
-                      {idea.layout === "reaction"
-                        ? "Reaction"
-                        : idea.layout === "split"
-                          ? "Comparison"
-                          : "Photo poster"}
-                    </small>
+                    <small>{LAYOUT_LABELS[idea.layout]}</small>
                   </button>
                 ))
               ) : (
@@ -765,6 +761,28 @@ function Studio({ result }: { result: Result }) {
                       </label>
                     </div>
                     <label className="form-field">
+                      Text style
+                      <select
+                        value={layer.style ?? "caption"}
+                        disabled={layer.locked}
+                        onChange={(e) =>
+                          changeLayer({
+                            style: e.target.value as NonNullable<
+                              TextLayer["style"]
+                            >,
+                          })
+                        }
+                      >
+                        {Object.entries(TEXT_STYLE_LABELS).map(
+                          ([value, label]) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          ),
+                        )}
+                      </select>
+                    </label>
+                    <label className="form-field">
                       Alignment
                       <select
                         value={layer.align}
@@ -800,20 +818,26 @@ function Studio({ result }: { result: Result }) {
                   <IconPhoto size={16} /> The visual
                 </h2>
                 <div className="layout-options">
-                  {(["reaction", "split", "poster"] as const).map((layout) => (
-                    <button
-                      className={c.layout === layout ? "selected" : ""}
-                      key={layout}
-                      onClick={() => change({ composition: { ...c, layout } })}
-                    >
-                      <span className={`layout-icon ${layout}`} />
-                      {layout === "split"
-                        ? "Compare"
-                        : layout === "poster"
-                          ? "Poster"
-                          : "Reaction"}
-                    </button>
-                  ))}
+                  {(Object.keys(LAYOUT_LABELS) as Composition["layout"][]).map(
+                    (layout) => (
+                      <button
+                        className={c.layout === layout ? "selected" : ""}
+                        key={layout}
+                        onClick={() =>
+                          change({
+                            composition: {
+                              ...c,
+                              layout,
+                              layers: fitConceptLayers({ ...c, layout }),
+                            },
+                          })
+                        }
+                      >
+                        <span className={`layout-icon ${layout}`} />
+                        {LAYOUT_LABELS[layout]}
+                      </button>
+                    ),
+                  )}
                 </div>
                 <Button
                   className="full-button"
@@ -824,7 +848,7 @@ function Studio({ result }: { result: Result }) {
                   <IconPhoto size={16} />
                   {c.background ? "Change photo" : "Find a photo"}
                 </Button>
-                {c.layout === "split" && (
+                {usesSecondPhoto(c.layout) && (
                   <Button
                     className="full-button"
                     variant="outline"

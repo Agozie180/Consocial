@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentProps } from "react";
 
 import { Button } from "@/components/ui/button";
 
+import { usesSecondPhoto } from "../../../shared/consocial";
 import { MemeArtwork } from "../../../shared/MemeArtwork";
 
 export function MemePreview(props: ComponentProps<typeof MemeArtwork>) {
@@ -10,10 +11,9 @@ export function MemePreview(props: ComponentProps<typeof MemeArtwork>) {
     (props.composition.backgroundAssetId
       ? props.assetHrefs?.[props.composition.backgroundAssetId]
       : props.composition.background?.src);
-  const second =
-    props.composition.layout === "split"
-      ? (props.secondHref ?? props.composition.secondPhoto?.src)
-      : undefined;
+  const second = usesSecondPhoto(props.composition.layout)
+    ? (props.secondHref ?? props.composition.secondPhoto?.src)
+    : undefined;
   const logo = props.logoHref;
   const overlayUrls = (props.composition.imageLayers ?? [])
     .map((layer) => props.assetHrefs?.[layer.assetId])

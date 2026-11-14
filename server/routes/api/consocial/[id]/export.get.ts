@@ -9,7 +9,10 @@ import {
   createError,
 } from "h3";
 
-import { checkCampaign } from "../../../../../shared/consocial.js";
+import {
+  checkCampaign,
+  usesSecondPhoto,
+} from "../../../../../shared/consocial.js";
 import { withCampaignHttpErrors } from "../../../../lib/campaign-http.js";
 import { resolveCampaignAssets } from "../../../../lib/consocial.js";
 import {
@@ -57,7 +60,7 @@ export default defineEventHandler(async (event) => {
           const credits = [
             ...[
               c.backgroundAssetId ? null : c.background,
-              c.layout === "split" ? c.secondPhoto : null,
+              usesSecondPhoto(c.layout) ? c.secondPhoto : null,
             ]
               .filter(Boolean)
               .map(
