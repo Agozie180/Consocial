@@ -1,9 +1,16 @@
-import { parse, type Font } from "opentype.js";
+import * as opentype from "opentype.js";
+import type { Font } from "opentype.js";
 import React from "react";
 
 import { textPaint, type MemeTextLayout } from "../../shared/MemeArtwork.js";
 import { ANTON_FONT } from "../assets/meme-fonts/anton.js";
 import { MEME_FONTS } from "../assets/meme-fonts/data.js";
+
+// Bundlers resolve the ESM build (named exports); Node's dev runner resolves
+// the CommonJS build, which only exposes them on the default export.
+const parse =
+  opentype.parse ??
+  (opentype as unknown as { default: typeof opentype }).default.parse;
 
 type FontKey = "normal" | "bold" | "impact";
 const fonts: Partial<Record<FontKey, Font>> = {};
