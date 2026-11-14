@@ -520,28 +520,30 @@ function Studio({ result }: { result: Result }) {
           <div className="concept-section">
             <div className="section-heading">
               <h2>Three ways into the joke</h2>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy || stale}
-                onClick={() =>
-                  void ask(
-                    "Develop three genuinely different meme concepts based on this campaign's evidence. Save all three to the campaign. Preserve the current composition until I select one.",
-                  )
-                }
-              >
-                Explore ideas <IconMessage size={15} />
-              </Button>
-              {selectedIdea && (
+              <div className="section-actions">
                 <Button
                   size="sm"
                   variant="ghost"
                   disabled={busy || stale}
-                  onClick={() => void ask(PUNCH_UP_MESSAGE)}
+                  onClick={() =>
+                    void ask(
+                      "Develop three genuinely different meme concepts based on this campaign's evidence. Save all three to the campaign. Preserve the current composition until I select one.",
+                    )
+                  }
                 >
-                  Punch it up <IconMessage size={15} />
+                  Explore ideas <IconMessage size={15} />
                 </Button>
-              )}
+                {selectedIdea && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy || stale}
+                    onClick={() => void ask(PUNCH_UP_MESSAGE)}
+                  >
+                    Punch it up <IconMessage size={15} />
+                  </Button>
+                )}
+              </div>
             </div>
             <div className="concept-grid">
               {draft.concepts.length ? (
