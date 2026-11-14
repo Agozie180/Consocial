@@ -225,5 +225,52 @@ describe("Consocial brief and composition safeguards", () => {
     const lines = wrapText("The assignment has changed again", 360, 50);
     expect(lines.join(" ")).toBe("The assignment has changed again");
     expect(lines.length).toBeGreaterThan(1);
+    expect(
+      wrapText("The assignment has changed again", 1000, 60, "impact"),
+    ).toEqual(["THE ASSIGNMENT HAS CHANGED AGAIN"]);
+  });
+  it("requires both photos and dark panel text on the stacked layout", () => {
+    const data = exampleData("joob");
+    data.composition.layout = "stacked";
+    data.composition.secondPhoto = null;
+    Object.assign(data.composition.layers[0], {
+      x: 4,
+      y: 10,
+      width: 42,
+      fontSize: 40,
+      color: "#ffffff",
+      style: "caption",
+    });
+    const blocks = () =>
+      checkCampaign(data, "contest")
+        .filter((check) => check.kind === "block")
+        .map((check) => check.id);
+    expect(blocks()).toEqual(
+      expect.arrayContaining(["second-photo", "contrast-setup"]),
+    );
+    data.composition.layers[0].style = "label";
+    expect(blocks()).not.toContain("contrast-setup");
+    data.composition.layers[0].style = "caption";
+    data.composition.layers[0].color = "#17171c";
+    expect(blocks()).not.toContain("contrast-setup");
+  });
+  it("warns about common reasons a complete meme falls flat", () => {
+    const data = exampleData("joob");
+    const [setup, payoff] = data.composition.layers;
+    const warnings = () =>
+      checkCampaign(data, "contest")
+        .filter((check) => check.kind === "warning")
+        .map((check) => check.id);
+    expect(warnings()).not.toEqual(expect.arrayContaining(["vague-reaction"]));
+    setup.text = "When the campaign brief changes again";
+    payoff.text = "Me";
+    expect(warnings()).toContain("vague-reaction");
+    payoff.y = 2;
+    setup.y = 60;
+    expect(warnings()).toContain("punch-order");
+    setup.text = Array.from({ length: 35 }, (_, i) => `word${i}`).join(" ");
+    expect(warnings()).toEqual(
+      expect.arrayContaining(["read-time", "wordy-setup"]),
+    );
   });
 });

@@ -7,6 +7,7 @@ import {
   checkCampaign,
   type CampaignData,
   type Campaign,
+  usesSecondPhoto,
 } from "../../shared/consocial.js";
 import { MemeArtwork } from "../../shared/MemeArtwork.js";
 import { getDb, schema } from "../db/index.js";
@@ -121,7 +122,7 @@ export async function renderMemePng(id: string, version: number) {
       : c.background
         ? photoDataUri(c.background.src)
         : undefined,
-    c.layout === "split" && c.secondPhoto
+    usesSecondPhoto(c.layout) && c.secondPhoto
       ? photoDataUri(c.secondPhoto.src)
       : undefined,
   ]);

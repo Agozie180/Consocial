@@ -2,6 +2,10 @@ import React from "react";
 
 import {
   canvasSize,
+  estimateLineWidth,
+  isLightColor,
+  LINE_HEIGHT,
+  whitePanels,
   wrapText,
   type Composition,
   type TextLayer,
@@ -13,6 +17,63 @@ export type MemeTextLayout = {
   x: number;
   baseline: number;
 };
+
+export const IMPACT_FONT_FAMILY = "Anton, Impact, 'Arial Narrow', sans-serif";
+
+/** Fill and outline for a layer, shared by the preview and the PNG export. */
+export function textPaint(layer: TextLayer) {
+  const light = isLightColor(layer.color);
+  if (layer.style === "impact")
+    return {
+      fill: layer.color,
+      stroke: light ? "#000000" : "#ffffff",
+      strokeWidth: Math.max(3, layer.fontSize * 0.14),
+    };
+  if (layer.style === "label")
+    return { fill: layer.color, stroke: "none", strokeWidth: 0 };
+  return light
+    ? {
+        fill: layer.color,
+        stroke: "#16161c",
+        strokeWidth: Math.max(2, layer.fontSize * 0.07),
+      }
+    : { fill: layer.color, stroke: "none", strokeWidth: 0 };
+}
+
+type Region = { x: number; y: number; width: number; height: number };
+
+function photoRegions(c: Composition, w: number, h: number) {
+  switch (c.layout) {
+    case "reaction":
+      return [{ x: 0, y: h / 4, width: w, height: (h * 3) / 4 }];
+    case "split":
+      return [
+        { x: 0, y: 0, width: w / 2, height: h },
+        { x: w / 2, y: 0, width: w / 2, height: h },
+      ];
+    case "stacked":
+      return [
+        { x: w / 2, y: 0, width: w / 2, height: h / 2 },
+        { x: w / 2, y: h / 2, width: w / 2, height: h / 2 },
+      ];
+    default:
+      return [{ x: 0, y: 0, width: w, height: h }];
+  }
+}
+
+function PhotoImage({ href, region }: { href?: string; region?: Region }) {
+  if (!href || !region) return null;
+  return (
+    <image
+      href={href}
+      x={region.x}
+      y={region.y}
+      width={region.width}
+      height={region.height}
+      preserveAspectRatio="xMidYMid slice"
+    />
+  );
+}
 
 export function MemeArtwork({
   composition: c,
@@ -34,7 +95,12 @@ export function MemeArtwork({
   renderText?: (layout: MemeTextLayout) => React.ReactNode;
 }) {
   const { width: w, height: h } = canvasSize(c.aspect);
-  const header = c.layout === "reaction" ? h * 0.25 : 0;
+  const regions = photoRegions(c, w, h);
+  const firstPhoto =
+    photoHref ??
+    (c.backgroundAssetId ? assetHrefs[c.backgroundAssetId] : c.background?.src);
+  const comparisonPhoto =
+    regions.length > 1 ? (secondHref ?? c.secondPhoto?.src) : undefined;
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -52,46 +118,19 @@ export function MemeArtwork({
       </defs>
       <g clipPath="url(#canvas-crop)">
         <rect width={w} height={h} fill={c.backgroundColor} />
-        {(photoHref ??
-          (c.backgroundAssetId
-            ? assetHrefs[c.backgroundAssetId]
-            : c.background?.src)) && (
-          <image
-            href={
-              photoHref ??
-              (c.backgroundAssetId
-                ? assetHrefs[c.backgroundAssetId]
-                : c.background?.src)
-            }
-            x={0}
-            y={header}
-            width={c.layout === "split" ? w / 2 : w}
-            height={h - header}
-            preserveAspectRatio="xMidYMid slice"
-          />
-        )}
-        {c.layout === "split" && (secondHref ?? c.secondPhoto?.src) && (
-          <image
-            href={secondHref ?? c.secondPhoto?.src}
-            x={w / 2}
-            y={0}
-            width={w / 2}
-            height={h}
-            preserveAspectRatio="xMidYMid slice"
-          />
-        )}
-        <rect
-          y={header}
-          width={w}
-          height={h - header}
-          fill="#000000"
-          opacity={c.overlay}
-        />
-        {c.layout === "reaction" && (
-          <rect width={w} height={header} fill="#ffffff" />
-        )}
+        <PhotoImage href={firstPhoto} region={regions[0]} />
+        <PhotoImage href={comparisonPhoto} region={regions[1]} />
+        {regions.map((region, index) => (
+          <rect key={index} {...region} fill="#000000" opacity={c.overlay} />
+        ))}
+        {whitePanels(c).map((panel, index) => (
+          <rect key={index} {...panel} fill="#ffffff" />
+        ))}
         {c.layout === "split" && (
           <rect x={w / 2 - 4} width={8} height={h} fill="#ffffff" />
+        )}
+        {c.layout === "stacked" && (
+          <rect y={h / 2 - 3} width={w} height={6} fill="#17171c" />
         )}
         {logoHref && (
           <image
@@ -146,79 +185,132 @@ export function MemeArtwork({
             )}
           </g>
         ))}
-        {c.layers.map((layer) => {
-          const lines = wrapText(
-            layer.text,
-            (layer.width / 100) * w,
-            layer.fontSize,
-          );
-          const x =
-            ((layer.x +
-              (layer.align === "center"
-                ? layer.width / 2
-                : layer.align === "right"
-                  ? layer.width
-                  : 0)) /
-              100) *
-            w;
-          return (
-            <g
-              key={layer.id}
-              onClick={() => onSelect?.(layer.id)}
-              style={onSelect ? { cursor: "pointer" } : undefined}
-            >
-              {onSelect && (
-                <rect
-                  x={(layer.x / 100) * w}
-                  y={(layer.y / 100) * h}
-                  width={(layer.width / 100) * w}
-                  height={Math.max(
-                    layer.fontSize * 1.18,
-                    lines.length * layer.fontSize * 1.18,
-                  )}
-                  fill="transparent"
-                  stroke={selected === layer.id ? "#9979ff" : "transparent"}
-                  strokeWidth={3}
-                  strokeDasharray="10 6"
-                />
-              )}
-              {renderText ? (
-                renderText({
-                  layer,
-                  lines,
-                  x,
-                  baseline: (layer.y / 100) * h + layer.fontSize,
-                })
-              ) : (
-                <text
-                  x={x}
-                  y={(layer.y / 100) * h + layer.fontSize}
-                  fill={layer.color}
-                  fontFamily="Arial, Helvetica, sans-serif"
-                  fontSize={layer.fontSize}
-                  fontWeight={layer.weight === "bold" ? 700 : 400}
-                  textAnchor={
-                    layer.align === "left"
-                      ? "start"
-                      : layer.align === "right"
-                        ? "end"
-                        : "middle"
-                  }
-                  stroke={layer.color === "#ffffff" ? "#16161c" : "none"}
-                  strokeWidth={layer.color === "#ffffff" ? 2 : 0}
-                  paintOrder="stroke"
-                >
-                  {lines.map((line, i) => (
-                    <tspan key={i} x={x} dy={i ? layer.fontSize * 1.18 : 0}>
-                      {line}
-                    </tspan>
-                  ))}
-                </text>
-              )}
-            </g>
-          );
-        })}
+        {c.layers.map((layer) => (
+          <TextLayerArt
+            key={layer.id}
+            layer={layer}
+            canvasWidth={w}
+            canvasHeight={h}
+            selected={selected === layer.id}
+            onSelect={onSelect}
+            renderText={renderText}
+          />
+        ))}
       </g>
     </svg>
+  );
+}
+
+function TextLayerArt({
+  layer,
+  canvasWidth: w,
+  canvasHeight: h,
+  selected,
+  onSelect,
+  renderText,
+}: {
+  layer: TextLayer;
+  canvasWidth: number;
+  canvasHeight: number;
+  selected: boolean;
+  onSelect?: (id: string) => void;
+  renderText?: (layout: MemeTextLayout) => React.ReactNode;
+}) {
+  const lines = wrapText(
+    layer.text,
+    (layer.width / 100) * w,
+    layer.fontSize,
+    layer.style,
+  );
+  const left = (layer.x / 100) * w;
+  const right = ((layer.x + layer.width) / 100) * w;
+  const top = (layer.y / 100) * h;
+  const lineHeight = layer.fontSize * LINE_HEIGHT;
+  const pad = layer.style === "label" ? layer.fontSize * 0.28 : 0;
+  const x =
+    layer.align === "center"
+      ? (left + right) / 2
+      : layer.align === "right"
+        ? right - pad
+        : left + pad;
+  const baseline = top + layer.fontSize;
+  const paint = textPaint(layer);
+  return (
+    <g
+      onClick={() => onSelect?.(layer.id)}
+      style={onSelect ? { cursor: "pointer" } : undefined}
+    >
+      {onSelect && (
+        <rect
+          x={left}
+          y={top}
+          width={right - left}
+          height={Math.max(lineHeight, lines.length * lineHeight)}
+          fill="transparent"
+          stroke={selected ? "#9979ff" : "transparent"}
+          strokeWidth={3}
+          strokeDasharray="10 6"
+        />
+      )}
+      {layer.style === "label" &&
+        layer.text.trim() &&
+        lines.map((line, index) => {
+          if (!line.trim()) return null;
+          const boxWidth =
+            estimateLineWidth(line, layer.fontSize, layer.style) + pad * 2;
+          const boxX =
+            layer.align === "center"
+              ? x - boxWidth / 2
+              : layer.align === "right"
+                ? x + pad - boxWidth
+                : x - pad;
+          return (
+            <rect
+              key={index}
+              x={boxX}
+              y={top + index * lineHeight + layer.fontSize * 0.05}
+              width={boxWidth}
+              height={lineHeight}
+              rx={layer.fontSize * 0.14}
+              fill={isLightColor(layer.color) ? "#17171c" : "#ffffff"}
+            />
+          );
+        })}
+      {renderText ? (
+        renderText({ layer, lines, x, baseline })
+      ) : (
+        <text
+          x={x}
+          y={baseline}
+          fill={paint.fill}
+          fontFamily={
+            layer.style === "impact"
+              ? IMPACT_FONT_FAMILY
+              : "Arial, Helvetica, sans-serif"
+          }
+          fontSize={layer.fontSize}
+          fontWeight={
+            layer.style === "impact" ? 400 : layer.weight === "bold" ? 700 : 400
+          }
+          textAnchor={
+            layer.align === "left"
+              ? "start"
+              : layer.align === "right"
+                ? "end"
+                : "middle"
+          }
+          stroke={paint.stroke}
+          strokeWidth={paint.strokeWidth}
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        >
+          {lines.map((line, i) => (
+            <tspan key={i} x={x} dy={i ? lineHeight : 0}>
+              {line}
+            </tspan>
+          ))}
+        </text>
+      )}
+    </g>
   );
 }

@@ -152,6 +152,33 @@ describe("Transactional campaign revisions", () => {
     ).rejects.toThrow(/Background is locked/);
     expect((await campaignResult("test-campaign")).campaign.version).toBe(3);
   });
+  it("fits unlocked setup and payoff to the saved layout when fitText is requested", async () => {
+    const data = exampleData("brand");
+    data.composition.layers[0].locked = true;
+    await saveCampaignRevision("test-campaign", 1, data, "Draft", "Lock");
+    const locked = data.composition.layers[0];
+    const updated = await updateCampaign.run(
+      {
+        id: "test-campaign",
+        expectedVersion: 2,
+        patch: { composition: { layout: "poster" } },
+        fitText: true,
+        note: "Poster layout",
+      },
+      {} as any,
+    );
+    const [setup, payoff] = updated.campaign.data.composition.layers;
+    expect(setup).toEqual(locked);
+    expect(payoff).toMatchObject({
+      text: data.composition.layers[1].text,
+      style: "impact",
+      color: "#ffffff",
+      align: "center",
+    });
+    expect(
+      updated.checks.filter((check) => check.id.startsWith("overflow-")),
+    ).toEqual([]);
+  });
   it("blocks stale delivery through the action and download guard, then records explicit review", async () => {
     const old = (await campaignResult("test-campaign")).campaign;
     const composition = structuredClone(old.data.composition);
@@ -386,12 +413,16 @@ describe("Transactional campaign revisions", () => {
       sourceText: "excerpt",
       excerptChars: 120,
     });
-    const bounded = excerpt.sources.find((source) => source.id === "long-source");
+    const bounded = excerpt.sources.find(
+      (source) => source.id === "long-source",
+    );
     expect(bounded?.text).toHaveLength(120);
     expect(bounded?.textTruncated).toBe(true);
     expect(bounded?.textLength).toBe(3000);
     const full = await campaignResult("test-campaign", { sourceText: "full" });
-    expect(full.sources.find((source) => source.id === "long-source")?.text).toHaveLength(3000);
+    expect(
+      full.sources.find((source) => source.id === "long-source")?.text,
+    ).toHaveLength(3000);
   });
   it("checks campaign access before resolving a private file", async () => {
     state.email = "other@example.test";

@@ -5,7 +5,7 @@ import {
 } from "@agent-native/core/client/agent-chat";
 
 export const CREATE_CAMPAIGN_DRAFT_MESSAGE =
-  "Read the campaign index with get-campaign, then call read-campaign-source for each relevant complete source and read image attachments when present. Extract source-linked mechanisms and constraints before ideating. Create three genuinely different comic premises, choose the strongest, and finish one editable meme using a Pexels photo whose described reaction supports the payoff. Make the selected concept, layout, visible setup/payoff, caption, and exact-wording alt text agree. Keep new layers unlocked. Read back the saved campaign and resolve every blocking creative or rules check before reporting completion. Do not promise a win, approve, publish, or submit it.";
+  "Read the campaign index with get-campaign, then call read-campaign-source for each relevant complete source and read image attachments when present. Extract source-linked mechanisms and constraints before ideating. Create three genuinely different comic premises with specific, compressed setups and payoffs that end on the funniest word, choose the strongest, and finish one editable meme using a Pexels photo whose described reaction supports the payoff. Save the composition with fitText so the type is sized for the layout. Make the selected concept, layout, visible setup/payoff, caption, and exact-wording alt text agree. Keep new layers unlocked. Read back the saved campaign and resolve every blocking creative or rules check before reporting completion. Do not promise a win, approve, publish, or submit it.";
 
 export async function sendCampaignToAgent(
   message: string,

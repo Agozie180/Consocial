@@ -36,6 +36,12 @@ export const layerSchema = z.object({
   ),
   align: z.enum(["left", "center", "right"]),
   weight: z.enum(["normal", "bold"]),
+  style: z
+    .enum(["caption", "impact", "label"])
+    .optional()
+    .describe(
+      "caption: clean sans-serif (default; best on white panels). impact: classic all-caps meme type with a thick outline, white on photos. label: text on a solid box for naming people or objects in a photo.",
+    ),
   locked: z
     .boolean()
     .describe(
@@ -62,7 +68,11 @@ export const imageLayerSchema = z.object({
 });
 export type ImageLayer = z.infer<typeof imageLayerSchema>;
 export const compositionSchema = z.object({
-  layout: z.enum(["reaction", "split", "poster"]),
+  layout: z
+    .enum(["reaction", "split", "poster", "stacked"])
+    .describe(
+      "reaction: white caption header over a photo. split: two photos side by side. poster: full-bleed photo with top/bottom text. stacked: two rows, each a white text panel (left) beside a photo (right), for reject-vs-prefer contrasts.",
+    ),
   aspect: z.enum(["square", "portrait", "landscape"]),
   background: photoSchema.nullable(),
   secondPhoto: photoSchema.nullable(),
@@ -322,6 +332,54 @@ export function emptyCampaignData(
   };
 }
 
+export function usesSecondPhoto(layout: Composition["layout"]) {
+  return layout === "split" || layout === "stacked";
+}
+
+/** White panels drawn by the layout itself, as canvas pixel rectangles. */
+export function whitePanels(c: Pick<Composition, "layout" | "aspect">) {
+  const { width: w, height: h } = canvasSize(c.aspect);
+  if (c.layout === "reaction") return [{ x: 0, y: 0, width: w, height: h / 4 }];
+  if (c.layout === "stacked")
+    return [
+      { x: 0, y: 0, width: w / 2, height: h / 2 },
+      { x: 0, y: h / 2, width: w / 2, height: h / 2 },
+    ];
+  return [];
+}
+
+export function textBlockHeight(layer: TextLayer, canvasWidth: number) {
+  return (
+    wrapText(
+      layer.text,
+      (layer.width / 100) * canvasWidth,
+      layer.fontSize,
+      layer.style,
+    ).length *
+    layer.fontSize *
+    LINE_HEIGHT
+  );
+}
+
+export const LINE_HEIGHT = 1.18;
+
+export function relativeLuminance(hex: string) {
+  const rgb = hex
+    .slice(1)
+    .match(/../g)!
+    .map((part) => {
+      const value = parseInt(part, 16) / 255;
+      return value <= 0.04045
+        ? value / 12.92
+        : ((value + 0.055) / 1.055) ** 2.4;
+    });
+  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+}
+
+export function isLightColor(hex: string) {
+  return relativeLuminance(hex) > 0.4;
+}
+
 export function canvasSize(aspect: Composition["aspect"]) {
   return aspect === "landscape"
     ? { width: 1440, height: 1080 }
@@ -519,7 +577,7 @@ export function checkCampaign(
         ? `Photo by ${c.background.photographer} on Pexels.`
         : "Choose a stock photo or a saved brand / character image.",
   );
-  if (c.layout === "split")
+  if (usesSecondPhoto(c.layout))
     add(
       "second-photo",
       "creative",
@@ -549,18 +607,11 @@ export function checkCampaign(
       ? "Text is composed as editable layers."
       : "Add your setup and punchline.",
   );
+  const { width: canvasW, height: canvasH } = canvasSize(c.aspect);
   for (const l of c.layers) {
-    const lines = wrapText(
-      l.text,
-      (l.width / 100) * canvasSize(c.aspect).width,
-      l.fontSize,
-    );
-    if (
-      l.x + l.width > 100 ||
-      (l.y / 100) * canvasSize(c.aspect).height +
-        lines.length * l.fontSize * 1.18 >
-        canvasSize(c.aspect).height
-    )
+    const top = (l.y / 100) * canvasH;
+    const bottom = top + textBlockHeight(l, canvasW);
+    if (l.x + l.width > 100 || bottom > canvasH)
       add(
         `overflow-${l.id}`,
         "creative",
@@ -568,36 +619,32 @@ export function checkCampaign(
         "Text leaves the canvas",
         `Move or resize the ${l.id} layer before export.`,
       );
-    // The reaction header is a known white surface. Photo regions require
-    // visual review; do not pretend a deterministic check can inspect them.
-    const bottom =
-      (l.y / 100) * canvasSize(c.aspect).height +
-      lines.length * l.fontSize * 1.18;
+    // Layout panels are known white surfaces; label boxes supply their own
+    // contrast. Photo regions require visual review, not a pretend check.
+    const left = (l.x / 100) * canvasW;
+    const right = ((l.x + l.width) / 100) * canvasW;
+    const onWhitePanel = whitePanels(c).some(
+      (panel) =>
+        left >= panel.x - 1 &&
+        right <= panel.x + panel.width + 1 &&
+        top >= panel.y - 1 &&
+        bottom <= panel.y + panel.height + 1,
+    );
     if (
       l.text.trim() &&
-      c.layout === "reaction" &&
-      bottom <= canvasSize(c.aspect).height * 0.25
-    ) {
-      const rgb = l.color
-        .slice(1)
-        .match(/../g)!
-        .map((hex) => {
-          const value = parseInt(hex, 16) / 255;
-          return value <= 0.04045
-            ? value / 12.92
-            : ((value + 0.055) / 1.055) ** 2.4;
-        });
-      const luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
-      if (1.05 / (luminance + 0.05) < 3)
-        add(
-          `contrast-${l.id}`,
-          "creative",
-          "block",
-          "Header text contrast",
-          `Use a darker color for the ${l.id} layer on the white header.`,
-        );
-    }
+      l.style !== "label" &&
+      onWhitePanel &&
+      1.05 / (relativeLuminance(l.color) + 0.05) < 3
+    )
+      add(
+        `contrast-${l.id}`,
+        "creative",
+        "block",
+        "Header text contrast",
+        `Use a darker color for the ${l.id} layer on the white panel.`,
+      );
   }
+  addPunchChecks(c, add);
   add(
     "caption",
     "creative",
@@ -783,9 +830,7 @@ function creativeTokens(text: string) {
   return new Set(
     normalizeCreativeText(text)
       .split(" ")
-      .filter(
-        (token) => token.length >= 3 && !CREATIVE_STOP_WORDS.has(token),
-      ),
+      .filter((token) => token.length >= 3 && !CREATIVE_STOP_WORDS.has(token)),
   );
 }
 
@@ -813,13 +858,118 @@ function conceptSimilarity(
   return intersection / union;
 }
 
+const VAGUE_PAYOFFS = new Set([
+  "me",
+  "also me",
+  "literally me",
+  "me rn",
+  "me right now",
+  "mood",
+  "same",
+  "relatable",
+  "this",
+  "us",
+]);
+
+function wordCount(text: string) {
+  return normalizeCreativeText(text).split(" ").filter(Boolean).length;
+}
+
+/**
+ * Craft heuristics. They are warnings because taste needs a human, but each
+ * names a common reason a technically complete meme does not land.
+ */
+function addPunchChecks(
+  c: Composition,
+  add: (
+    id: string,
+    group: Check["group"],
+    kind: Check["kind"],
+    label: string,
+    detail: string,
+  ) => void,
+) {
+  const visible = c.layers.filter((layer) => layer.text.trim());
+  const totalWords = visible.reduce(
+    (sum, layer) => sum + wordCount(layer.text),
+    0,
+  );
+  if (totalWords > 32)
+    add(
+      "read-time",
+      "creative",
+      "warning",
+      "Two-second read",
+      `The image carries ${totalWords} words. Strong memes usually read in under two seconds; cut to the words the joke needs and move context to the caption.`,
+    );
+  for (const layer of visible) {
+    if (wordCount(layer.text) > 22)
+      add(
+        `wordy-${layer.id}`,
+        "creative",
+        "warning",
+        "Line is doing too much",
+        `Trim the ${layer.id} layer to one idea; long lines bury the turn.`,
+      );
+  }
+  const setup = visible.find((layer) => layer.id === "setup");
+  const payoff = visible.find((layer) => layer.id === "payoff");
+  if (!setup || !payoff) return;
+  const payoffReadFirst =
+    c.layout === "split" ? payoff.x + 5 < setup.x : payoff.y + 2 < setup.y;
+  if (payoffReadFirst)
+    add(
+      "punch-order",
+      "creative",
+      "warning",
+      "Punchline lands first",
+      "Readers meet the payoff before the setup. Place the punchline last in reading order so the turn arrives at the end.",
+    );
+  if (
+    /^when\b/i.test(setup.text.trim()) &&
+    VAGUE_PAYOFFS.has(normalizeCreativeText(payoff.text))
+  )
+    add(
+      "vague-reaction",
+      "creative",
+      "warning",
+      "Generic “when X / me” format",
+      "A one-word reaction leaves the photo to carry the whole joke. Give the payoff a specific line, label, or misunderstanding that only this campaign could produce.",
+    );
+}
+
+const WIDTH_FACTOR: Record<NonNullable<TextLayer["style"]>, number> = {
+  caption: 0.56,
+  label: 0.58,
+  // Anton is condensed, but uppercase averages ~0.43em; keep headroom.
+  impact: 0.48,
+};
+
+export function displayText(text: string, style: TextLayer["style"]) {
+  return style === "impact" ? text.toLocaleUpperCase() : text;
+}
+
+/** Conservative rendered width, used for label boxes and fitting. */
+export function estimateLineWidth(
+  line: string,
+  fontSize: number,
+  style: TextLayer["style"],
+) {
+  return line.length * fontSize * WIDTH_FACTOR[style ?? "caption"] * 0.92;
+}
+
 // Shared by SVG preview and raster export, so line wrapping is identical.
 export function wrapText(
   text: string,
   width: number,
   fontSize: number,
+  style?: TextLayer["style"],
 ): string[] {
-  const limit = Math.max(5, Math.floor(width / (fontSize * 0.56)));
+  text = displayText(text, style);
+  const limit = Math.max(
+    5,
+    Math.floor(width / (fontSize * WIDTH_FACTOR[style ?? "caption"])),
+  );
   const lines: string[] = [];
   for (const paragraph of text.split("\n")) {
     let line = "";

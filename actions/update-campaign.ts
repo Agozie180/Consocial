@@ -15,6 +15,7 @@ import {
   briefSchema,
   compositionSchema,
 } from "../shared/consocial.js";
+import { fitConceptLayers } from "../shared/meme-recipes.js";
 export default defineAction({
   description:
     "Patch a campaign's brief, three evidence-linked concepts, composition, copy, delivery, or brand kit. Requires current expectedVersion; preserves omitted fields and locked layers. Every edit creates an immutable revision. Partial saves are allowed; a finished draft must have distinct concepts, a selected concept matching the canvas, exact visible wording in alt text, and no blocking creative or rules checks. Read get-campaign after saving to verify completion.",
@@ -52,6 +53,12 @@ export default defineAction({
       .describe(
         "Copy fields checked against the final design and brief. Supply both to confirm both; omitted means changed copy is current and unchanged copy becomes stale after a design change.",
       ),
+    fitText: z
+      .boolean()
+      .optional()
+      .describe(
+        "Re-place the unlocked setup and payoff layers for the saved layout and auto-fit their font size and style after applying the patch. Use for new drafts and layout changes instead of hand-tuning coordinates. Locked and extra layers are unchanged.",
+      ),
     note: z
       .string()
       .min(1)
@@ -82,7 +89,15 @@ export default defineAction({
       )
     );
   },
-  run: async ({ id, expectedVersion, title, patch, note, reviewCopy }) => {
+  run: async ({
+    id,
+    expectedVersion,
+    title,
+    patch,
+    note,
+    reviewCopy,
+    fitText,
+  }) => {
     const old = await requireCampaign(id, "editor");
     if (old.version !== expectedVersion)
       studioErrors.noWrite(
@@ -90,8 +105,20 @@ export default defineAction({
         "revision_conflict",
         { statusCode: 409 },
       );
+    const effectivePatch = fitText
+      ? {
+          ...patch,
+          composition: {
+            ...patch.composition,
+            layers: fitConceptLayers({
+              ...old.data.composition,
+              ...patch.composition,
+            }),
+          },
+        }
+      : patch;
     const data = campaignDataSchema.parse(
-      applyCampaignEdit(old.data, patch, reviewCopy),
+      applyCampaignEdit(old.data, effectivePatch, reviewCopy),
     );
     try {
       assertUnlocked(old.data.composition, data.composition);

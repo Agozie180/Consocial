@@ -61,14 +61,27 @@ specific user instruction. Pexels is the default visual path.
    Check the causal logic against the quote: the surprising behavior in the
    payoff must actually follow from the mechanism. Avoid a vague "when X / me"
    reaction if a short character line or literal misunderstanding is clearer.
+   Comedy craft: be specific (exact product behavior, number or ritual beats a
+   category), set an expectation and break it with its most logical wrong
+   conclusion, end on the funniest word, and never explain the joke. Keep the
+   setup to about 12 words and the payoff to about 8; context belongs in the
+   caption. Draft several payoffs per concept and keep the most surprising one
+   that still follows from the cited fact. Search photos for the emotion and
+   body language the payoff needs, not the topic.
 5. Keep new draft text and photo layers unlocked unless the user requests a lock.
    Use update-campaign to save a full editable composition plus caption, altText,
-   selectedConceptId and remaining delivery steps. The three layouts are reaction
-   (white upper quarter), split (two photos), and poster (full photo). Coordinates
-   are percentages; fontSize is pixels at 1080px base size. Keep text within the
-   canvas. Suggested reaction layers: setup x7 y5 width86, font56, dark text;
-   payoff x7 y78 width86, font50, white. Split columns use x4/x54 width42; short
-   text near the top. Keep captions concise and relevant, not generic token hype.
+   selectedConceptId and remaining delivery steps. Layouts: reaction (white upper
+   quarter over a photo), split (two photos side by side, label-box text),
+   stacked (prefer/reject: two rows, white text panel left, photo right; uses
+   background and secondPhoto) and poster (full photo, classic outlined caps top
+   and bottom). Text styles: caption (clean sans, for white panels), impact
+   (all-caps with thick outline, for photos), label (text on a solid box, for
+   naming people or objects). Pass fitText: true so the setup/payoff layers are
+   placed and auto-sized by the layout recipe instead of hand-tuning numbers.
+   Coordinates are percentages; fontSize is pixels at 1080px base size. Keep
+   text within the canvas. Keep captions concise and relevant, not generic hype.
+   Review warnings such as "Two-second read", "Punchline lands first" and
+   "Generic when X / me format"; they flag common reasons a meme falls flat.
 6. For a revision, read get-campaign immediately before writing. Use the returned
    version as expectedVersion. Patch only the requested fields. A background
    change preserves ALL current text (including unlocked manual edits). Never

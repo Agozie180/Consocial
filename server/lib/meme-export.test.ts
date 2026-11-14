@@ -101,6 +101,35 @@ describe("Image composition PNG delivery", () => {
     }
     expect(darkPixels).toBeGreaterThan(500);
   });
+  it("outlines classic impact captions in black with the bundled Anton font", async () => {
+    state.data.composition.layout = "poster";
+    state.data.composition.backgroundColor = "#808080";
+    state.data.composition.layers = [
+      {
+        ...state.data.composition.layers[0],
+        text: "Two exact images",
+        style: "impact",
+        color: "#ffffff",
+        fontSize: 96,
+        align: "center",
+        y: 4,
+      },
+    ];
+    const pixels = await sharp(await renderMemePng("campaign", 2))
+      .extract({ left: 100, top: 40, width: 880, height: 130 })
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+    let white = 0;
+    let black = 0;
+    for (let i = 0; i < pixels.length; i += 3) {
+      const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+      if (r > 240 && g > 240 && b > 240) white++;
+      if (r < 20 && g < 20 && b < 20) black++;
+    }
+    expect(white).toBeGreaterThan(3000);
+    expect(black).toBeGreaterThan(3000);
+  });
   it("renders two independent exact overlays with no Pexels background", async () => {
     const png = await renderMemePng("campaign", 2);
     expect(await sharp(png).metadata()).toMatchObject({
